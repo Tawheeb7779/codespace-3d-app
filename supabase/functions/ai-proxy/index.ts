@@ -36,7 +36,15 @@
  * call. The reply is still bounded by `AI_MAX_OUTPUT_TOKENS`.
  */
 
-import { CORS_HEADERS, HttpError, envInt, fail, json } from '../_shared/http.ts';
+import {
+  CORS_HEADERS,
+  HttpError,
+  UpstreamTimeout,
+  envInt,
+  fail,
+  fetchWithin,
+  json,
+} from '../_shared/http.ts';
 import { countRows, insertRow, verifyUser } from '../_shared/rest.ts';
 
 /**
@@ -65,6 +73,17 @@ const limits = () => ({
   maxRequestBytes: envInt('AI_MAX_REQUEST_BYTES', 512 * 1024),
   maxOutputTokens: envInt('AI_MAX_OUTPUT_TOKENS', 4096),
   maxMessages: envInt('AI_MAX_MESSAGES', 200),
+  /**
+   * How long Google has to begin answering.
+   *
+   * Headers only — a streamed body arrives after this and is not bounded by it.
+   * Chosen so the whole handler fits inside a worker's lifetime with room to
+   * spare: four Supabase calls at 8s each plus this is about 122s, against a
+   * platform limit near 150s. A request that would exceed it is refused by us,
+   * with a status that says what happened, rather than killed by the platform
+   * with a status that does not.
+   */
+  upstreamTimeoutMs: envInt('AI_UPSTREAM_TIMEOUT_MS', 90_000),
 });
 
 /** Which models this deployment will pay for. Empty means "the default only". */
@@ -311,14 +330,19 @@ export async function handler(request: Request): Promise<Response> {
       return fail(503, 'The assistant is not configured. Contact the administrator.');
     }
 
-    const upstream = await fetch(`${GEMINI_BASE}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${key}`,
+    const upstream = await fetchWithin(
+      `${GEMINI_BASE}/chat/completions`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
+      config.upstreamTimeoutMs,
+      'Gemini',
+    );
 
     if (!upstream.ok) {
       const failure = await upstreamFailure(upstream);
@@ -362,6 +386,22 @@ export async function handler(request: Request): Promise<Response> {
       return json({ message: error.message }, 429, {
         'retry-after': String(error.retryAfterSeconds),
       });
+    }
+    /*
+     * An upstream that went quiet, answered as one.
+     *
+     * 504 rather than 500 because it says where the fault is, and because it is
+     * a response at all: before this, a silent Gemini meant the worker ran until
+     * the platform killed it and the browser saw `WORKER_RESOURCE_LIMIT`, which
+     * describes our infrastructure rather than the thing that actually failed.
+     *
+     * Metered like any other refusal. Reaching Google costs us whether or not
+     * Google finished, so a timeout must not be the cheap path.
+     */
+    if (error instanceof UpstreamTimeout) {
+      console.error(`ai-proxy: ${error.label} timed out`);
+      if (user) await record(user.id, model || 'timeout', requestBytes, 0, 504);
+      return fail(504, 'The assistant took too long to respond. Try again.');
     }
     if (error instanceof HttpError) {
       // A request we refused still counts against the caller. Otherwise the

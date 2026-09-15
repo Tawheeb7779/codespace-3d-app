@@ -1,4 +1,19 @@
-import { HttpError } from './http.ts';
+import { HttpError, UpstreamTimeout, envInt, fetchWithin } from './http.ts';
+
+/**
+ * How long a call to our own project may take before it is a failure.
+ *
+ * These are three short requests to Supabase's own API — a token check and two
+ * counted index scans — and none of them has a legitimate reason to take
+ * seconds. The bound exists because an unbounded one spends the whole worker
+ * budget: when `/auth/v1/user` stopped answering, `verifyUser` waited forever,
+ * the worker was killed at the platform's wall clock, and the caller got
+ * `WORKER_RESOURCE_LIMIT` with nothing in the logs to say which call it was.
+ *
+ * Deliberately small enough that all of them together plus the upstream budget
+ * stays under a worker's lifetime, so this function always answers.
+ */
+const timeout = () => envInt('AI_SUPABASE_TIMEOUT_MS', 8_000);
 
 /**
  * Supabase, over its own HTTP API.
@@ -53,10 +68,16 @@ export async function verifyUser(request: Request, signInMessage: string): Promi
 
   let response: Response;
   try {
-    response = await fetch(`${projectUrl()}/auth/v1/user`, {
-      headers: { authorization: `Bearer ${token}`, apikey: serviceKey() },
-    });
-  } catch {
+    response = await fetchWithin(
+      `${projectUrl()}/auth/v1/user`,
+      { headers: { authorization: `Bearer ${token}`, apikey: serviceKey() } },
+      timeout(),
+      'auth',
+    );
+  } catch (error) {
+    // Named in the log, because "could not verify" covers both a refusal and a
+    // silence and only one of them is an outage worth paging about.
+    if (error instanceof UpstreamTimeout) console.error('ai-proxy: auth check timed out');
     throw new HttpError(503, 'Could not verify your session. Try again shortly.');
   }
   if (!response.ok) throw new HttpError(401, 'Your session has expired. Sign in again.');
@@ -80,17 +101,27 @@ export async function countRows(table: string, filters: Record<string, string>):
 
   let response: Response;
   try {
-    response = await fetch(url, {
-      headers: {
-        apikey: serviceKey(),
-        authorization: `Bearer ${serviceKey()}`,
-        prefer: 'count=exact',
-        range: '0-0',
+    response = await fetchWithin(
+      url,
+      {
+        headers: {
+          apikey: serviceKey(),
+          authorization: `Bearer ${serviceKey()}`,
+          prefer: 'count=exact',
+          range: '0-0',
+        },
       },
-    });
-  } catch {
+      timeout(),
+      'rate limit',
+    );
+  } catch (error) {
+    if (error instanceof UpstreamTimeout) console.error('ai-proxy: rate-limit count timed out');
     throw new HttpError(503, 'The assistant is unavailable right now. Try again shortly.');
   }
+  // Only the header is wanted, so the row that came with it is dropped rather
+  // than left open: an unread body holds its connection, and a worker that
+  // leaks one per request is a worker that runs out of them.
+  await response.body?.cancel().catch(() => undefined);
   if (!response.ok) {
     throw new HttpError(503, 'The assistant is unavailable right now. Try again shortly.');
   }
@@ -102,16 +133,22 @@ export async function countRows(table: string, filters: Record<string, string>):
 /** Insert one row. Returns whether it landed; never throws into a user's turn. */
 export async function insertRow(table: string, row: Record<string, unknown>): Promise<boolean> {
   try {
-    const response = await fetch(`${projectUrl()}/rest/v1/${table}`, {
-      method: 'POST',
-      headers: {
-        apikey: serviceKey(),
-        authorization: `Bearer ${serviceKey()}`,
-        'content-type': 'application/json',
-        prefer: 'return=minimal',
+    const response = await fetchWithin(
+      `${projectUrl()}/rest/v1/${table}`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey(),
+          authorization: `Bearer ${serviceKey()}`,
+          'content-type': 'application/json',
+          prefer: 'return=minimal',
+        },
+        body: JSON.stringify(row),
       },
-      body: JSON.stringify(row),
-    });
+      timeout(),
+      'ledger',
+    );
+    await response.body?.cancel().catch(() => undefined);
     return response.ok;
   } catch {
     return false;

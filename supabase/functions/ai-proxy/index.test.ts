@@ -56,6 +56,32 @@ interface World {
   upstreamBody: string;
   /** Response headers, so a case can answer as an event stream. */
   upstreamHeaders: Record<string, string>;
+  /**
+   * An endpoint that accepts the connection and then says nothing.
+   *
+   * The failure this suite exists to prevent is not an error from upstream —
+   * those were always handled. It is silence: a call that neither resolves nor
+   * rejects, which before the timeout spent the entire worker lifetime and
+   * surfaced as `WORKER_RESOURCE_LIMIT` rather than as anything this code
+   * chose. Only a stub that genuinely never answers can test that.
+   */
+  hang: 'auth' | 'count' | 'upstream' | null;
+}
+
+/**
+ * A request that hangs until its own deadline aborts it.
+ *
+ * Honouring `init.signal` is the point: a stub that ignored it would resolve
+ * on its own and the test would pass whether or not a timeout existed.
+ */
+function silence(init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    const signal = init?.signal;
+    const abort = () => reject(new DOMException('Aborted', 'AbortError'));
+    if (!signal) return; // No deadline: hang forever, and fail the test by timing out.
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+  });
 }
 
 interface Seen {
@@ -80,6 +106,7 @@ function install(overrides: Partial<World> = {}) {
       choices: [{ message: { content: 'وعليكم السلام' }, finish_reason: 'stop' }],
     }),
     upstreamHeaders: {},
+    hang: null,
     ...overrides,
   };
   seen = { upstream: null, inserted: [], countUrls: [], authTokens: [] };
@@ -93,6 +120,7 @@ function install(overrides: Partial<World> = {}) {
 
     if (url.includes('/auth/v1/user')) {
       seen.authTokens.push(headers.get('authorization') ?? '');
+      if (world.hang === 'auth') return silence(init);
       if (world.authStatus !== 200 || !world.user) {
         return Promise.resolve(new Response('{}', { status: world.authStatus || 401 }));
       }
@@ -105,6 +133,7 @@ function install(overrides: Partial<World> = {}) {
         return Promise.resolve(new Response(null, { status: 201 }));
       }
       seen.countUrls.push(url);
+      if (world.hang === 'count') return silence(init);
       const total = world.countsInWindow[Math.min(countCall++, world.countsInWindow.length - 1)];
       return Promise.resolve(
         new Response(null, { status: 200, headers: { 'content-range': `0-0/${total}` } }),
@@ -113,6 +142,7 @@ function install(overrides: Partial<World> = {}) {
 
     if (url.includes('generativelanguage.googleapis.com')) {
       seen.upstream = { url, init: init ?? {} };
+      if (world.hang === 'upstream') return silence(init);
       return Promise.resolve(
         new Response(world.upstreamBody, {
           status: world.upstreamStatus,
@@ -133,6 +163,8 @@ function restore() {
   Deno.env.delete('AI_MAX_OUTPUT_TOKENS');
   Deno.env.delete('GEMINI_ALLOWED_MODELS');
   Deno.env.delete('GEMINI_MODEL');
+  Deno.env.delete('AI_UPSTREAM_TIMEOUT_MS');
+  Deno.env.delete('AI_SUPABASE_TIMEOUT_MS');
   Deno.env.set('GEMINI_API_KEY', SECRET);
 }
 
@@ -635,5 +667,234 @@ Deno.test('a streamed reply never carries the key', async () => {
     for (const [, value] of response.headers) {
       if (String(value).includes(SECRET)) throw new Error('the key is in a response header');
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Staying inside a worker's lifetime
+//
+// The production failure these cover: `HTTP 546 WORKER_RESOURCE_LIMIT` after
+// about 151 seconds. Not an error from anywhere — an absence of one. Every
+// outbound call was unbounded, so an upstream that accepted the connection and
+// then went quiet spent the worker's whole budget and was killed by the
+// platform, reporting our infrastructure instead of the thing that hung.
+//
+// A short deadline is set per case so the suite proves the bound exists
+// without waiting for the real one.
+// ---------------------------------------------------------------------------
+
+/** Long enough to be a deadline, short enough that a suite can wait for it. */
+function withDeadlines(upstreamMs = 60, supabaseMs = 60) {
+  Deno.env.set('AI_UPSTREAM_TIMEOUT_MS', String(upstreamMs));
+  Deno.env.set('AI_SUPABASE_TIMEOUT_MS', String(supabaseMs));
+}
+
+/** What a case took, so "returns promptly" is measured rather than asserted. */
+async function elapsed(run: () => Promise<Response>): Promise<[Response, number]> {
+  const started = performance.now();
+  const response = await run();
+  return [response, performance.now() - started];
+}
+
+Deno.test('a silent Gemini is a 504, not a worker that runs until it is killed', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    withDeadlines();
+    const [response, ms] = await elapsed(() => ask(CHAT));
+
+    assertEquals(response.status, 504);
+    assertStringIncludes((await response.json()).message, 'took too long');
+    // The point of the fix: bounded by our deadline, not by the platform's.
+    assert(ms < 5_000, `took ${Math.round(ms)}ms, so nothing bounded it`);
+  });
+});
+
+Deno.test('a Gemini timeout is metered, so it is not the cheap path', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    withDeadlines();
+    await ask(CHAT);
+
+    assertEquals(seen.inserted.length, 1);
+    assertEquals(seen.inserted[0].upstream_status, 504);
+    assertEquals(seen.inserted[0].user_id, 'user-real');
+  });
+});
+
+Deno.test('a timeout never puts the key or the prompt in the response', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    withDeadlines();
+    const response = await ask(CHAT);
+    const text = await response.text();
+
+    if (text.includes(SECRET)) throw new Error('the key reached the client');
+    if (text.includes('Hello')) throw new Error('the prompt was echoed back');
+  });
+});
+
+Deno.test('a silent auth endpoint is a 503, and Gemini is never called', async () => {
+  await withWorld({ hang: 'auth' }, async () => {
+    withDeadlines();
+    const [response, ms] = await elapsed(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    // Authentication still gates the key: a check that could not be made is
+    // not a check that passed.
+    assertEquals(seen.upstream, null);
+    assert(ms < 5_000, `took ${Math.round(ms)}ms, so nothing bounded it`);
+  });
+});
+
+Deno.test('a silent rate-limit count is a 503, and nothing is spent', async () => {
+  await withWorld({ hang: 'count' }, async () => {
+    withDeadlines();
+    const [response, ms] = await elapsed(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    assertEquals(seen.upstream, null);
+    assert(ms < 5_000, `took ${Math.round(ms)}ms, so nothing bounded it`);
+  });
+});
+
+Deno.test('the deadlines are configurable, so an operator can tune them', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    withDeadlines(30);
+    const [, fast] = await elapsed(() => ask(CHAT));
+    withDeadlines(400);
+    const [, slow] = await elapsed(() => ask(CHAT));
+
+    assert(slow > fast, `a longer deadline did not wait longer (${fast}ms then ${slow}ms)`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Returning promptly for requests that were never going to succeed
+// ---------------------------------------------------------------------------
+
+Deno.test('a request with no Authorization header is refused in milliseconds', async () => {
+  await withWorld({}, async () => {
+    const [response, ms] = await elapsed(() => ask(CHAT, {}));
+
+    assertEquals(response.status, 401);
+    // No network at all: refused on the header, before any Supabase call.
+    assertEquals(seen.authTokens.length, 0);
+    assertEquals(seen.countUrls.length, 0);
+    assert(ms < 1_000, `took ${Math.round(ms)}ms for a request with no token`);
+  });
+});
+
+Deno.test('an empty body is refused quickly, without reaching Gemini', async () => {
+  await withWorld({}, async () => {
+    const [response, ms] = await elapsed(() => ask({}));
+
+    assertEquals(response.status, 400);
+    assertEquals(seen.upstream, null);
+    assert(ms < 1_000, `took ${Math.round(ms)}ms for an empty body`);
+  });
+});
+
+Deno.test('a model outside the allow-list is refused quickly', async () => {
+  await withWorld({}, async () => {
+    Deno.env.set('GEMINI_ALLOWED_MODELS', 'gemini-2.5-flash');
+    const [response, ms] = await elapsed(() => ask({ ...CHAT, model: 'gemini-3-ultra' }));
+
+    assertEquals(response.status, 400);
+    assertEquals(seen.upstream, null);
+    assert(ms < 1_000, `took ${Math.round(ms)}ms for a disallowed model`);
+  });
+});
+
+Deno.test('a deployment with no key answers without opening a connection', async () => {
+  await withWorld({}, async () => {
+    Deno.env.delete('GEMINI_API_KEY');
+    const [response, ms] = await elapsed(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    assertEquals(seen.upstream, null);
+    assert(ms < 1_000, `took ${Math.round(ms)}ms with no key configured`);
+  });
+});
+
+Deno.test('preflight needs no network and returns immediately', async () => {
+  await withWorld({}, async () => {
+    const [response, ms] = await elapsed(() =>
+      handler(new Request('https://project.supabase.co/functions/v1/ai-proxy', { method: 'OPTIONS' })),
+    );
+
+    assertEquals(response.status, 204);
+    assertEquals(response.headers.get('access-control-allow-methods'), 'POST, OPTIONS');
+    assertEquals(seen.authTokens.length, 0);
+    assert(ms < 1_000, `took ${Math.round(ms)}ms for a preflight`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Behaviour that must survive the fix
+// ---------------------------------------------------------------------------
+
+Deno.test('a healthy non-streamed request is unchanged by the deadlines', async () => {
+  await withWorld({}, async () => {
+    withDeadlines(5_000, 5_000);
+    const response = await ask(CHAT);
+
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get('content-type'), 'application/json');
+    assertEquals((await response.json()).choices[0].message.content, 'وعليكم السلام');
+  });
+});
+
+Deno.test('a streamed body still flows after the header deadline has passed', async () => {
+  await withWorld({ hang: null }, async () => {
+    // Shorter than the body takes to arrive. The deadline covers headers only,
+    // so a slow stream must not be cut off by it — cancelling the passthrough
+    // is the one thing a timeout here must never do.
+    withDeadlines(80, 5_000);
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"a"}}]}\n\n'));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    world.upstreamBody = '';
+    const realStub = globalThis.fetch;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return Promise.resolve(
+          new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+        );
+      }
+      return realStub(input as string, init);
+    }) as typeof fetch;
+
+    const response = await ask({ ...CHAT, stream: true });
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get('content-type'), 'text/event-stream');
+
+    const text = await response.text();
+    assertStringIncludes(text, '[DONE]');
+    assertStringIncludes(text, '"content":"a"');
+  });
+});
+
+Deno.test('the per-minute allowance still refuses an over-limit caller', async () => {
+  await withWorld({ countsInWindow: [60, 0] }, async () => {
+    withDeadlines();
+    const response = await ask(CHAT);
+
+    assertEquals(response.status, 429);
+    assertEquals(response.headers.get('retry-after'), '60');
+    assertEquals(seen.upstream, null);
+  });
+});
+
+Deno.test('the daily allowance still refuses an over-limit caller', async () => {
+  await withWorld({ countsInWindow: [0, 1500] }, async () => {
+    withDeadlines();
+    const response = await ask(CHAT);
+
+    assertEquals(response.status, 429);
+    assertEquals(response.headers.get('retry-after'), '3600');
+    assertEquals(seen.upstream, null);
   });
 });

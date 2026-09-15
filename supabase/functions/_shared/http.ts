@@ -38,6 +38,54 @@ export class HttpError extends Error {
   }
 }
 
+/** An upstream that accepted the connection and then did not answer in time. */
+export class UpstreamTimeout extends Error {
+  constructor(readonly label: string) {
+    super(`${label} did not respond in time`);
+    this.name = 'UpstreamTimeout';
+  }
+}
+
+/**
+ * A fetch that cannot outlive its deadline.
+ *
+ * Every outbound call from an Edge Function needs one. A worker has a wall
+ * clock, and an `await fetch()` with no bound hands that budget to whoever is
+ * on the other end: if they never answer, the worker is killed by the platform
+ * rather than returning, and the caller sees a resource limit instead of the
+ * fault. That is exactly how `ai-proxy` failed — `WORKER_RESOURCE_LIMIT` after
+ * about 151 seconds, which is the platform's limit and not a timeout anyone in
+ * this codebase chose.
+ *
+ * The deadline covers the *headers* only, and that is deliberate rather than an
+ * oversight. `fetch` resolves as soon as the response line arrives, and the
+ * timer is cleared there, so a streamed body is free to arrive over the
+ * following seconds — aborting once headers land would cancel the passthrough
+ * this function exists to perform. What is bounded is the part that hangs.
+ *
+ * The timer is cleared on every path. An armed `setTimeout` is itself a reason
+ * a worker stays alive after its response has been sent.
+ */
+export async function fetchWithin(
+  input: string | URL,
+  init: RequestInit,
+  timeoutMs: number,
+  label: string,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    // Only this call's own deadline becomes a timeout. Anything else — DNS, TLS,
+    // a refused connection — stays the network error it was.
+    if (controller.signal.aborted) throw new UpstreamTimeout(label);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** An integer from the environment, or the default when unset or nonsense. */
 export function envInt(name: string, fallback: number): number {
   const raw = Deno.env.get(name);
