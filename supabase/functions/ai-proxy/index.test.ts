@@ -898,3 +898,79 @@ Deno.test('the daily allowance still refuses an over-limit caller', async () => 
     assertEquals(seen.upstream, null);
   });
 });
+
+// ---------------------------------------------------------------------------
+// A caller who went away
+//
+// The browser can disconnect mid-request — the Stop button, a closed tab, a
+// dropped connection. Waiting out the full upstream deadline for a reply
+// nobody will read spends the worker's budget and Google's tokens on nothing.
+// The incoming request's own signal ends the upstream call instead.
+// ---------------------------------------------------------------------------
+
+/** The same POST the suite uses, but cancellable. */
+const askWith = (signal: AbortSignal, body: unknown = CHAT) =>
+  handler(
+    new Request('https://project.supabase.co/functions/v1/ai-proxy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer good' },
+      body: JSON.stringify(body),
+      signal,
+    }),
+  );
+
+Deno.test('a caller who disconnects stops the upstream call', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    // Long enough that only the caller's abort can end this.
+    Deno.env.set('AI_UPSTREAM_TIMEOUT_MS', '60000');
+    const controller = new AbortController();
+    const started = performance.now();
+    const pending = askWith(controller.signal).catch((error: unknown) => error);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort();
+    await pending;
+
+    assert(
+      performance.now() - started < 5_000,
+      'the upstream call outlived the caller who asked for it',
+    );
+    assert(seen.upstream, 'the upstream was never reached, so nothing was cancelled');
+  });
+});
+
+Deno.test('a disconnected caller is not recorded as an upstream timeout', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    Deno.env.set('AI_UPSTREAM_TIMEOUT_MS', '60000');
+    const controller = new AbortController();
+    const pending = askWith(controller.signal).catch((error: unknown) => error);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort();
+    const outcome = await pending;
+
+    // Whatever this becomes, it must not be the 504 that means "Google was
+    // slow" — blaming the provider for a browser that closed is a false log.
+    if (outcome instanceof Response) assert(outcome.status !== 504, 'reported as an upstream timeout');
+    for (const row of seen.inserted) {
+      assertEquals(row.upstream_status === 504, false, 'a disconnect was metered as a timeout');
+    }
+  });
+});
+
+Deno.test('a caller still connected is unaffected by the relay', async () => {
+  await withWorld({}, async () => {
+    const controller = new AbortController();
+    const response = await askWith(controller.signal);
+
+    assertEquals(response.status, 200);
+    assertEquals((await response.json()).choices[0].message.content, 'وعليكم السلام');
+  });
+});
+
+Deno.test('a genuine upstream timeout is still a 504 when the caller is present', async () => {
+  await withWorld({ hang: 'upstream' }, async () => {
+    Deno.env.set('AI_UPSTREAM_TIMEOUT_MS', '60');
+    const response = await askWith(new AbortController().signal);
+
+    assertEquals(response.status, 504);
+  });
+});

@@ -642,13 +642,23 @@ export const useAiStore = create<AiState>()(
           }));
 
         controller = new AbortController();
-        // The header goes in once per task, not on every turn: the model keeps
-        // earlier messages in context, so resending it would be pure cost.
-        const priorTurns = get().transcript.length;
-        const content = priorTurns === 0 ? `${contextMessage()}\n\n---\n\n${text}` : text;
-        const transcript: ChatMessage[] = [...get().transcript, { role: 'user', content }];
 
         try {
+          /*
+           * Inside the try, because `running` is already true.
+           *
+           * Building the context reads the file store, the editor, git and the
+           * terminal, and a throw from any of them used to escape before the
+           * catch below existed to see it: the panel stayed on "processing"
+           * with no message and no way out but a reload. Everything after
+           * `running: true` has to be able to reach the cleanup.
+           */
+          // The header goes in once per task, not on every turn: the model keeps
+          // earlier messages in context, so resending it would be pure cost.
+          const priorTurns = get().transcript.length;
+          const content = priorTurns === 0 ? `${contextMessage()}\n\n---\n\n${text}` : text;
+          const transcript: ChatMessage[] = [...get().transcript, { role: 'user', content }];
+
           const agent = useAgentStore.getState();
           const result = await runAgent(
             get().provider,

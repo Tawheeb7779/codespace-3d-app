@@ -71,18 +71,30 @@ export async function fetchWithin(
   init: RequestInit,
   timeoutMs: number,
   label: string,
+  caller?: AbortSignal,
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // A caller that has gone away is not worth waiting for. Relayed only until
+  // the headers land: after that the deadline is over and the body is someone
+  // else's to read, and cancelling here would cut a healthy stream short.
+  const relay = () => controller.abort();
+  caller?.addEventListener('abort', relay);
+  if (caller?.aborted) controller.abort();
   try {
     return await fetch(input, { ...init, signal: controller.signal });
   } catch (error) {
+    // Whose abort it was decides what this is. A caller who disconnected is not
+    // an upstream that timed out, and reporting one as the other would blame
+    // the provider for a browser that closed its tab.
+    if (caller?.aborted) throw error;
     // Only this call's own deadline becomes a timeout. Anything else — DNS, TLS,
     // a refused connection — stays the network error it was.
     if (controller.signal.aborted) throw new UpstreamTimeout(label);
     throw error;
   } finally {
     clearTimeout(timer);
+    caller?.removeEventListener('abort', relay);
   }
 }
 

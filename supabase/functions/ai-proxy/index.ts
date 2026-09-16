@@ -342,6 +342,10 @@ export async function handler(request: Request): Promise<Response> {
       },
       config.upstreamTimeoutMs,
       'Gemini',
+      // A caller who hung up before Google answered stops the call rather than
+      // leaving us waiting on a reply nobody will read. Metering is unaffected:
+      // the ledger row is written once Google accepts, not once we forward.
+      request.signal,
     );
 
     if (!upstream.ok) {

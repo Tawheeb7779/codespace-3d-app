@@ -310,16 +310,42 @@ async function providerRequest(
   }
 }
 
-/** A whole-response request: nothing is read after the promise settles. */
-async function providerFetch(
-  url: string,
-  init: RequestInit,
+/**
+ * A whole body, read with the request's deadline still armed.
+ *
+ * The deadline has to outlive the headers here for the same reason it does on
+ * a stream. `fetch` settles on the response line, so releasing there left
+ * `response.text()` with no deadline at all: a provider that sent headers and
+ * then stalled mid-body held the task open forever, with the timeout already
+ * disarmed and nothing left to end it. The request owns its deadline until the
+ * body is consumed, and only then releases it.
+ */
+async function wholeBody(
+  attempt: ProviderRequest,
   signal: AbortSignal,
-  timeoutMs = REQUEST_TIMEOUT_MS,
-): Promise<Response> {
-  const attempt = await providerRequest(url, init, signal, timeoutMs);
-  attempt.release();
-  return attempt.response;
+  label: string,
+): Promise<unknown> {
+  try {
+    return await providerJson(attempt.response, label);
+  } catch (error) {
+    throw readFailure(error, attempt, signal, label);
+  } finally {
+    attempt.release();
+  }
+}
+
+/**
+ * The typed error for a non-2xx, whose body is read under that same deadline.
+ *
+ * An error body can stall exactly like a successful one, and a provider that
+ * fails slowly must not fail forever.
+ */
+async function failureFrom(attempt: ProviderRequest, label: string): Promise<ProviderError> {
+  try {
+    return await providerFailure(attempt.response, label);
+  } finally {
+    attempt.release();
+  }
 }
 
 /**
@@ -533,15 +559,15 @@ async function callAnthropic(
   tools: ToolDefinition[],
   signal: AbortSignal,
 ): Promise<CompletionResult> {
-  const response = await providerFetch(
+  const attempt = await providerRequest(
     ANTHROPIC_URL,
     anthropicInit(config, apiKey, system, messages, tools, false),
     signal,
   );
 
-  if (!response.ok) throw await providerFailure(response, ANTHROPIC_LABEL);
+  if (!attempt.response.ok) throw await failureFrom(attempt, ANTHROPIC_LABEL);
 
-  const data = (await providerJson(response, ANTHROPIC_LABEL)) as {
+  const data = (await wholeBody(attempt, signal, ANTHROPIC_LABEL)) as {
     content?: AnthropicBlock[];
     stop_reason?: string;
     usage?: unknown;
@@ -677,15 +703,18 @@ async function callOpenAi(
   label = 'The provider',
   hosted: HostedEndpoint | null = null,
 ): Promise<CompletionResult> {
-  const response = await providerFetch(
+  const attempt = await providerRequest(
     openAiUrl(config, hosted),
     openAiInit(config, apiKey, system, messages, tools, hosted, false),
     signal,
   );
 
-  if (!response.ok) throw await providerFailure(response, label);
+  if (!attempt.response.ok) throw await failureFrom(attempt, label);
 
-  return parseOpenAiCompletion((await providerJson(response, label)) as OpenAiCompletion, label);
+  return parseOpenAiCompletion(
+    (await wholeBody(attempt, signal, label)) as OpenAiCompletion,
+    label,
+  );
 }
 
 /**
@@ -709,7 +738,7 @@ function isStreamedResponse(response: Response): boolean {
 }
 
 /**
- * What to raise when reading a stream's body fails.
+ * What to raise when reading a response body fails — streamed or whole.
  *
  * Order matters. A malformed frame is the transport's own diagnosis and stands.
  * Otherwise the read failed because something aborted the request, and which
@@ -717,7 +746,7 @@ function isStreamedResponse(response: Response): boolean {
  * never surface as a provider fault, and the deadline must never surface as a
  * cancellation they did not make.
  */
-function streamFailure(
+function readFailure(
   error: unknown,
   attempt: ProviderRequest,
   signal: AbortSignal,
@@ -864,7 +893,7 @@ async function readOpenAiStream(
       for (const call of delta.tool_calls ?? []) mergeToolDelta(drafts, call);
     }
   } catch (error) {
-    throw streamFailure(error, attempt, signal, label);
+    throw readFailure(error, attempt, signal, label);
   } finally {
     attempt.release();
   }
@@ -931,18 +960,14 @@ async function streamOpenAi(
     signal,
   );
 
-  if (!attempt.response.ok) {
-    attempt.release();
-    throw await providerFailure(attempt.response, label);
-  }
+  if (!attempt.response.ok) throw await failureFrom(attempt, label);
   // A provider may accept `stream: true` and answer with one whole body
   // regardless — a proxy that does not implement streaming, or a gateway that
   // buffers. The answer in hand is still the answer, so it is read with the
   // same parser rather than failed or requested a second time.
   if (!isStreamedResponse(attempt.response)) {
-    attempt.release();
     return parseOpenAiCompletion(
-      (await providerJson(attempt.response, label)) as OpenAiCompletion,
+      (await wholeBody(attempt, signal, label)) as OpenAiCompletion,
       label,
     );
   }
@@ -1034,7 +1059,7 @@ async function readAnthropicStream(
       }
     }
   } catch (error) {
-    throw streamFailure(error, attempt, signal, label);
+    throw readFailure(error, attempt, signal, label);
   } finally {
     attempt.release();
   }
@@ -1079,13 +1104,9 @@ async function streamAnthropic(
     signal,
   );
 
-  if (!attempt.response.ok) {
-    attempt.release();
-    throw await providerFailure(attempt.response, ANTHROPIC_LABEL);
-  }
+  if (!attempt.response.ok) throw await failureFrom(attempt, ANTHROPIC_LABEL);
   if (!isStreamedResponse(attempt.response)) {
-    attempt.release();
-    const data = (await providerJson(attempt.response, ANTHROPIC_LABEL)) as {
+    const data = (await wholeBody(attempt, signal, ANTHROPIC_LABEL)) as {
       content?: AnthropicBlock[];
       stop_reason?: string;
       usage?: unknown;
@@ -1232,6 +1253,38 @@ export function complete(
       'not-configured',
     ),
   );
+}
+
+/**
+ * Shape the model's own reply the way the active provider expects it back.
+ *
+ * The two providers hand back different things in {@link CompletionResult.raw},
+ * and the difference is not cosmetic. Anthropic's is a content-block *array*,
+ * which belongs under `content`. An OpenAI-compatible provider's is a *whole
+ * message* — `{ role, content, tool_calls }` — which is the transcript entry
+ * already.
+ *
+ * Wrapping both produced `{ role: 'assistant', content: { role: 'assistant',
+ * content: 'hello' } }`: a message whose content is another message. Gemini
+ * reads that content as an object rather than text, and worse, a `tool_calls`
+ * array buried a level down is a `tool_calls` array the provider cannot see —
+ * so the `role: 'tool'` result that follows refers to a call that, as far as
+ * the provider is concerned, was never made. That is a 400 on every turn after
+ * the first, and on every tool continuation.
+ *
+ * `role` is reasserted rather than trusted: a provider that omits it from the
+ * message would otherwise produce a transcript entry with no role at all.
+ */
+export function assistantMessage(kind: ProviderKind, raw: unknown): ChatMessage {
+  // Anthropic: blocks go under `content`, which is where blocks live.
+  if (kind === 'anthropic') return { role: 'assistant', content: raw };
+  // A provider that returned something other than a message object — null, a
+  // bare string — still has to become one, rather than being spread into
+  // nothing.
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { role: 'assistant', content: raw };
+  }
+  return { ...(raw as Record<string, unknown>), role: 'assistant' } as unknown as ChatMessage;
 }
 
 /** Shape a tool result the way the active provider expects it. */

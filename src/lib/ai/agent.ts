@@ -1,4 +1,5 @@
 import {
+  assistantMessage,
   complete,
   toolResultMessage,
   type ChatMessage,
@@ -237,11 +238,11 @@ export async function runAgent(
     }
 
     if (!response.toolCalls.length) {
-      messages.push({ role: 'assistant', content: response.raw });
+      messages.push(assistantMessage(config.kind, response.raw));
       return { text: finalText, transcript: messages, steps, usage };
     }
 
-    messages.push({ role: 'assistant', content: response.raw });
+    messages.push(assistantMessage(config.kind, response.raw));
 
     for (const call of response.toolCalls) {
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
