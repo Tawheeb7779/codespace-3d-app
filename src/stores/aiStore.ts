@@ -507,9 +507,17 @@ function contextMessage(): string {
  */
 export function mergePersisted(persisted: unknown, current: AiState): AiState {
   const saved = (persisted ?? {}) as Partial<AiState>;
+  const savedProvider = saved.provider;
+
+  const provider =
+    savedProvider?.kind === 'gemini' && savedProvider.model === 'gemini-2.5-flash'
+      ? { ...savedProvider, model: DEFAULT_GEMINI_MODEL }
+      : savedProvider;
+
   return {
     ...current,
     ...saved,
+    ...(provider ? { provider } : {}),
     context: { ...DEFAULT_CONTEXT, ...(saved.context ?? {}) },
   };
 }

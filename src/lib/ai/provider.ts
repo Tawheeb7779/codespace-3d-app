@@ -67,7 +67,7 @@ export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta
  * Prefilled, not pinned: the field stays editable because Google's model names
  * turn over faster than this file does.
  */
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
 
 export const DEFAULT_PROVIDER: ProviderConfig = {
   kind: 'none',

@@ -80,6 +80,26 @@ describe('rehydrating older choices', () => {
     expect(merge({ provider: { kind: 'none' } }, current).context).toEqual(DEFAULT_CONTEXT);
   });
 
+  it('migrates the retired hosted Gemini model to the current default', () => {
+    const old = {
+      provider: { kind: 'gemini', model: 'gemini-2.5-flash', baseUrl: '' },
+    };
+
+    const merged = merge(old, current);
+
+    expect(merged.provider.model).toBe('gemini-3.6-flash');
+  });
+
+  it('keeps a deliberately chosen Gemini model unchanged', () => {
+    const old = {
+      provider: { kind: 'gemini', model: 'custom-model', baseUrl: '' },
+    };
+
+    const merged = merge(old, current);
+
+    expect(merged.provider.model).toBe('custom-model');
+  });
+
   it('carries the rest of the persisted state through untouched', () => {
     const old = { provider: { kind: 'openai', model: 'some-model' }, context: {} };
 
