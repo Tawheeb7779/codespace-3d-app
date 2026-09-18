@@ -368,10 +368,24 @@ export function AssistantPanel() {
   const error = useAiStore((s) => s.error);
   const errorKind = useAiStore((s) => s.errorKind);
   const retryAt = useAiStore((s) => s.retryAt);
+  const retrying = useAiStore((s) => s.retrying);
   const retry = useAiStore((s) => s.retry);
   const canRetry = useAiStore((s) => Boolean(s.lastPrompt) && !s.running);
   const usage = useAiStore((s) => s.usage);
   const canWrite = useFileStore((s) => s.canWrite());
+  /*
+   * What the spinner says while a transient failure is waited out.
+   *
+   * The same line the turn already uses, with a different word in it: a backoff
+   * looks exactly like ordinary work from the outside, and "Working…" through a
+   * four-second silence is the reading that makes a recovering turn look hung.
+   * Null the rest of the time, so the ordinary wording is untouched.
+   */
+  const retryingLabel = retrying
+    ? retrying.kind === 'rate-limited'
+      ? 'Rate limited — waiting before retry…'
+      : 'Provider temporarily unavailable — retrying…'
+    : null;
   const [prompt, setPrompt] = useState('');
   const [connectOpen, setConnectOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -506,7 +520,7 @@ export function AssistantPanel() {
                     className="mt-1.5 flex items-center gap-1.5 text-base text-ink-faint"
                   >
                     <Spinner />
-                    <span>{message.text ? 'Generating…' : 'Working…'}</span>
+                    <span>{retryingLabel ?? (message.text ? 'Generating…' : 'Working…')}</span>
                   </p>
                 )}
               </article>

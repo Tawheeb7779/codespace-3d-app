@@ -75,9 +75,15 @@ export async function verifyUser(request: Request, signInMessage: string): Promi
       'auth',
     );
   } catch (error) {
-    // Named in the log, because "could not verify" covers both a refusal and a
-    // silence and only one of them is an outage worth paging about.
-    if (error instanceof UpstreamTimeout) console.error('ai-proxy: auth check timed out');
+    // Named in the log, because "could not verify" covers a silence, an
+    // unreachable endpoint and a missing service-role key, and the operator
+    // cannot tell those apart from the message the user is shown. Every path
+    // logs: a 503 nobody can attribute is a 503 nobody can fix.
+    console.error(
+      error instanceof UpstreamTimeout
+        ? 'ai-proxy: auth check timed out'
+        : 'ai-proxy: auth check could not be made',
+    );
     throw new HttpError(503, 'Could not verify your session. Try again shortly.');
   }
   if (!response.ok) throw new HttpError(401, 'Your session has expired. Sign in again.');
@@ -115,7 +121,11 @@ export async function countRows(table: string, filters: Record<string, string>):
       'rate limit',
     );
   } catch (error) {
-    if (error instanceof UpstreamTimeout) console.error('ai-proxy: rate-limit count timed out');
+    console.error(
+      error instanceof UpstreamTimeout
+        ? 'ai-proxy: rate-limit count timed out'
+        : 'ai-proxy: rate-limit count could not be made',
+    );
     throw new HttpError(503, 'The assistant is unavailable right now. Try again shortly.');
   }
   // Only the header is wanted, so the row that came with it is dropped rather
@@ -123,6 +133,10 @@ export async function countRows(table: string, filters: Record<string, string>):
   // leaks one per request is a worker that runs out of them.
   await response.body?.cancel().catch(() => undefined);
   if (!response.ok) {
+    // The status is the whole diagnosis here: 404 is a missing `ai_requests`
+    // table, 401 a service-role key the project does not accept. Silent before,
+    // which made a migration that was never applied look like an outage.
+    console.error(`ai-proxy: rate-limit count refused (${response.status}) for ${table}`);
     throw new HttpError(503, 'The assistant is unavailable right now. Try again shortly.');
   }
   // `items 0-0/57`, or `*/57` when the range is empty.

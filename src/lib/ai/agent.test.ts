@@ -92,6 +92,10 @@ async function drive(
         onText: () => undefined,
         onToolStart: (tool) => phases.push(phaseForTool(tool)),
         onPlan: (p) => (plan = p),
+        // This file drives the tool loop, not the pacing between calls — which
+        // has its own tests in `retry.test.ts`. Left on, every multi-step case
+        // here would wait a second per step for nothing it asserts.
+        pacingMs: 0,
       },
       options.signal ?? new AbortController().signal,
     );

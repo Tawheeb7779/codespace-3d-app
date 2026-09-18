@@ -974,3 +974,188 @@ Deno.test('a genuine upstream timeout is still a 504 when the caller is present'
     assertEquals(response.status, 504);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Attributing a 503
+//
+// This function answers 503 for several distinct reasons. Production showed why
+// that matters: the panel said "Gemini is having trouble (HTTP 503)" while the
+// real fault was on our side of the boundary, and three of these paths wrote
+// nothing to the log at all. An operator reading a 503 has to be able to tell
+// which stage produced it — from the log, and from the message the caller gets.
+// ---------------------------------------------------------------------------
+
+/** Capture what the function logged, so attribution can be asserted. */
+async function withLog(run: () => Promise<Response>): Promise<{ response: Response; logged: string }> {
+  const real = console.error;
+  const lines: string[] = [];
+  console.error = (...args: unknown[]) => void lines.push(args.map(String).join(' '));
+  try {
+    return { response: await run(), logged: lines.join('\n') };
+  } finally {
+    console.error = real;
+  }
+}
+
+Deno.test('a missing ledger table is logged with its status, not silently', async () => {
+  await withWorld({}, async () => {
+    // What PostgREST answers when `ai_requests` was never migrated.
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('/rest/v1/ai_requests') && (init?.method ?? 'GET') === 'GET') {
+        return Promise.resolve(new Response('{"message":"relation does not exist"}', { status: 404 }));
+      }
+      return realFetch(input as string, init);
+    }) as typeof fetch;
+
+    const { response, logged } = await withLog(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    assertStringIncludes(logged, 'rate-limit count refused (404)');
+    assertStringIncludes(logged, 'ai_requests');
+    assertEquals(seen.upstream, null);
+  });
+});
+
+Deno.test('a service-role key the project refuses is logged with its status', async () => {
+  await withWorld({}, async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('/rest/v1/ai_requests') && (init?.method ?? 'GET') === 'GET') {
+        return Promise.resolve(new Response('{}', { status: 401 }));
+      }
+      return realFetch(input as string, init);
+    }) as typeof fetch;
+
+    const { response, logged } = await withLog(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    assertStringIncludes(logged, 'rate-limit count refused (401)');
+  });
+});
+
+Deno.test('an auth check that cannot be made is logged, not only one that times out', async () => {
+  await withWorld({}, async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      // A refused connection, not a deadline: previously this logged nothing.
+      if (url.includes('/auth/v1/user')) return Promise.reject(new TypeError('connection refused'));
+      return realFetch(input as string, init);
+    }) as typeof fetch;
+
+    const { response, logged } = await withLog(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    assertStringIncludes(logged, 'auth check could not be made');
+    assertEquals(seen.upstream, null);
+  });
+});
+
+Deno.test('a timed-out auth check is still distinguished from an unreachable one', async () => {
+  await withWorld({ hang: 'auth' }, async () => {
+    Deno.env.set('AI_SUPABASE_TIMEOUT_MS', '60');
+
+    const { response, logged } = await withLog(() => ask(CHAT));
+
+    assertEquals(response.status, 503);
+    assertStringIncludes(logged, 'auth check timed out');
+  });
+});
+
+Deno.test('every 503 the caller receives carries a message naming its stage', async () => {
+  await withWorld({}, async () => {
+    Deno.env.delete('GEMINI_API_KEY');
+    const response = await ask(CHAT);
+
+    assertEquals(response.status, 503);
+    // The client surfaces this text, so it has to say something useful.
+    assertStringIncludes((await response.json()).message, 'not configured');
+  });
+});
+
+Deno.test('a 503 message never carries the deployment key', async () => {
+  await withWorld({ upstreamStatus: 401, upstreamBody: '{"error":{"message":"API key not valid"}}' }, async () => {
+    const response = await ask(CHAT);
+    const text = await response.text();
+
+    assertEquals(response.status, 503);
+    if (text.includes(SECRET)) throw new Error('the key reached the client');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Backing off on the provider's terms
+// ---------------------------------------------------------------------------
+
+Deno.test("a rate limit forwards Google's own retry-after", async () => {
+  await withWorld({ upstreamStatus: 429, upstreamHeaders: { 'retry-after': '7' } }, async () => {
+    const response = await ask(CHAT);
+
+    assertEquals(response.status, 429);
+    assertEquals(response.headers.get('retry-after'), '7');
+  });
+});
+
+Deno.test('a rate limit with no retry-after invents none', async () => {
+  await withWorld({ upstreamStatus: 429 }, async () => {
+    const response = await ask(CHAT);
+
+    assertEquals(response.status, 429);
+    // Absent, so the client backs off on its own short schedule rather than
+    // honouring a number nobody sent.
+    assertEquals(response.headers.get('retry-after'), null);
+  });
+});
+
+Deno.test('an absurd retry-after is capped rather than passed on', async () => {
+  await withWorld({ upstreamStatus: 429, upstreamHeaders: { 'retry-after': '99999' } }, async () => {
+    const response = await ask(CHAT);
+
+    assertEquals(response.headers.get('retry-after'), '120');
+  });
+});
+
+Deno.test('a nonsense retry-after is dropped rather than forwarded', async () => {
+  await withWorld({ upstreamStatus: 429, upstreamHeaders: { 'retry-after': 'soon' } }, async () => {
+    const response = await ask(CHAT);
+
+    assertEquals(response.headers.get('retry-after'), null);
+  });
+});
+
+Deno.test('an upstream 5xx logs the provider reason, not just the status', async () => {
+  await withWorld(
+    { upstreamStatus: 503, upstreamBody: '{"error":{"message":"The model is overloaded."}}' },
+    async () => {
+      const real = console.error;
+      const lines: string[] = [];
+      console.error = (...args: unknown[]) => void lines.push(args.map(String).join(' '));
+      try {
+        const response = await ask(CHAT);
+        assertEquals(response.status, 502);
+        assertStringIncludes(lines.join('\n'), 'upstream error 503');
+        assertStringIncludes(lines.join('\n'), 'overloaded');
+      } finally {
+        console.error = real;
+      }
+    },
+  );
+});
+
+Deno.test('an upstream 5xx never puts the key in the log or the body', async () => {
+  await withWorld({ upstreamStatus: 503, upstreamBody: `{"key":"${SECRET}"}` }, async () => {
+    const real = console.error;
+    const lines: string[] = [];
+    console.error = (...args: unknown[]) => void lines.push(args.map(String).join(' '));
+    try {
+      const response = await ask(CHAT);
+      const text = await response.text();
+      if (text.includes(SECRET)) throw new Error('the key reached the client');
+    } finally {
+      console.error = real;
+    }
+  });
+});

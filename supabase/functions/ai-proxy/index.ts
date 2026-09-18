@@ -282,13 +282,34 @@ async function upstreamFailure(response: Response): Promise<Response> {
   }
 
   if (response.status === 429) {
-    console.error('ai-proxy: upstream rate limited the deployment key');
-    return json({ message: 'The assistant is busy. Try again shortly.' }, 429, {
-      'retry-after': '30',
-    });
+    // Google's own window, when it named one. Thirty seconds was a guess, and a
+    // guess is the wrong thing to hand a client that is about to back off on
+    // it: too short re-enters the limit, too long stalls a turn that could have
+    // resumed. Bounded anyway, so a provider asking for an hour cannot wedge a
+    // caller for one.
+    const asked = Number(response.headers.get('retry-after'));
+    const after = Number.isFinite(asked) && asked > 0 ? Math.min(Math.ceil(asked), 120) : null;
+    console.error(
+      `ai-proxy: upstream rate limited the deployment key (retry-after ${after ?? 'unset'})`,
+    );
+    // No header when Google sent none. Inventing thirty seconds told the client
+    // to wait far longer than the pause actually needed, and a client that
+    // honours the number then declines to retry at all — so the guess was
+    // costing exactly the recovery it was meant to enable.
+    return json(
+      { message: 'The assistant is busy. Try again shortly.' },
+      429,
+      after === null ? {} : { 'retry-after': String(after) },
+    );
   }
 
-  console.error(`ai-proxy: upstream error ${response.status}`);
+  // The status is the diagnosis and the body is the reason; logging only the
+  // first left every upstream failure unattributable. Operator-facing, capped,
+  // and never the key — the same treatment the 400 branch above already gives
+  // Google's message.
+  console.error(
+    `ai-proxy: upstream error ${response.status}: ${text.slice(0, 200).replace(/\s+/g, ' ')}`,
+  );
   return fail(502, 'The assistant is unavailable right now. Try again shortly.');
 }
 

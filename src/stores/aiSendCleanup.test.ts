@@ -149,3 +149,96 @@ describe('a healthy turn', () => {
     expect(last?.text).toBe('done');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Saying so while a transient failure is waited out
+//
+// A backoff is silence, and silence looks like a hang. The panel already has a
+// polite status line for a running turn; this is what it says instead while the
+// same call is about to be tried again.
+// ---------------------------------------------------------------------------
+
+/** A provider that refuses once and then answers. */
+function rateLimitedThenOk() {
+  let first = true;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      if (first) {
+        first = false;
+        return new Response('{}', { status: 429, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }),
+  );
+}
+
+describe('while a transient failure is being waited out', () => {
+  it('starts with nothing to report', () => {
+    expect(useAiStore.getState().retrying).toBeNull();
+  });
+
+  it('records the attempt and the reason, and clears them on success', async () => {
+    rateLimitedThenOk();
+    const seen: Array<{ attempt: number; kind: string } | null> = [];
+    const stop = useAiStore.subscribe((state) => {
+      if (state.retrying) seen.push({ attempt: state.retrying.attempt, kind: state.retrying.kind });
+    });
+
+    await useAiStore.getState().send('hello');
+    stop();
+
+    expect(seen[0]).toEqual({ attempt: 1, kind: 'rate-limited' });
+    // Cleared once the turn finishes, so a stale banner cannot outlive it.
+    expect(useAiStore.getState().retrying).toBeNull();
+    expect(useAiStore.getState().running).toBe(false);
+  });
+
+  it('clears it when the turn fails outright', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 429, headers: { 'content-type': 'application/json' } })),
+    );
+
+    await useAiStore.getState().send('hello');
+
+    expect(useAiStore.getState().retrying).toBeNull();
+    expect(useAiStore.getState().errorKind).toBe('rate-limited');
+  });
+
+  it('clears it when a new turn starts', async () => {
+    useAiStore.setState({ retrying: { attempt: 2, delayMs: 500, kind: 'server' } });
+    succeed();
+
+    await useAiStore.getState().send('hello');
+
+    expect(useAiStore.getState().retrying).toBeNull();
+  });
+
+  it('clears it when the user cancels', () => {
+    useAiStore.setState({ retrying: { attempt: 1, delayMs: 500, kind: 'rate-limited' }, running: true });
+
+    useAiStore.getState().cancel();
+
+    expect(useAiStore.getState().retrying).toBeNull();
+    expect(useAiStore.getState().running).toBe(false);
+  });
+
+  it('carries no credential or payload, only the shape of the wait', async () => {
+    rateLimitedThenOk();
+    let captured: unknown = null;
+    const stop = useAiStore.subscribe((state) => {
+      if (state.retrying) captured = state.retrying;
+    });
+
+    await useAiStore.getState().send('hello');
+    stop();
+
+    expect(Object.keys(captured as object).sort()).toEqual(['attempt', 'delayMs', 'kind']);
+  });
+});

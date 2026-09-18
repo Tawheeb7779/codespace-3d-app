@@ -343,13 +343,19 @@ describe('a stream that finishes properly', () => {
     vi.useRealTimers();
   });
 
+  /**
+   * A 400 rather than a 500, deliberately: a 5xx is transient and is now
+   * retried, so it legitimately arms a backoff timer before it settles. What
+   * this case is about is the deadline, and a permanent failure is the one that
+   * proves it disarms.
+   */
   it('leaves no timer armed after a failure, so an error cannot keep the tab busy', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
         async () =>
           new Response(JSON.stringify({ error: { message: 'nope' } }), {
-            status: 500,
+            status: 400,
             headers: { 'content-type': 'application/json' },
           }),
       ),

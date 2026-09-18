@@ -386,6 +386,35 @@ function refusalReason(body: string): string {
   }
 }
 
+/**
+ * What a 5xx said about itself, when it said anything.
+ *
+ * A 5xx used to be reported as the status alone — "is having trouble (HTTP
+ * 503)" — and the body was read and thrown away. For a direct provider that
+ * loses little. For the hosted path it loses the whole diagnosis: `ai-proxy`
+ * answers 503 for five distinct reasons, each with its own message, and
+ * collapsing them to one sentence meant an unconfigured deployment, an
+ * unreachable session check and a failed allowance query were indistinguishable
+ * from Google being busy. The stage that failed is exactly what the person
+ * reading the panel needs.
+ *
+ * Two shapes, because two senders: `{ message }` is ours, `{ error: { message } }`
+ * is Google's. Both are already written to be safe to show — the proxy's
+ * messages name a stage and never a credential — and the text is one-lined and
+ * capped so a provider answering with a page cannot fill the panel.
+ */
+function serverReason(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { message?: unknown; error?: { message?: unknown } };
+    const own = typeof parsed?.message === 'string' ? parsed.message : '';
+    const nested = typeof parsed?.error?.message === 'string' ? parsed.error.message : '';
+    const message = own || nested;
+    return message ? oneLine(message) : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Turn a non-2xx response into a typed error, without echoing the request. */
 async function providerFailure(response: Response, label: string): Promise<ProviderError> {
   const body = await response.text().catch(() => '');
@@ -414,8 +443,9 @@ async function providerFailure(response: Response, label: string): Promise<Provi
     );
   }
   if (response.status >= 500) {
+    const reason = serverReason(body);
     return new ProviderError(
-      `${label} is having trouble (HTTP ${response.status}). Try again.`,
+      `${label} is having trouble (HTTP ${response.status}).${reason ? ` ${reason}` : ''} Try again.`,
       'server',
     );
   }
@@ -810,6 +840,28 @@ interface OpenAiToolDraft {
   id: string;
   name: string;
   arguments: string;
+  /**
+   * Everything else the provider put on the tool call, kept verbatim.
+   *
+   * The whole-response path returns `choice.message` unchanged, so a field the
+   * provider invented travels back to it untouched on the next turn. The
+   * streamed path did not: it rebuilt the call from an id, a name and a string
+   * of arguments, and silently dropped anything else — which is fine only for
+   * as long as no provider needs anything else.
+   *
+   * Google's OpenAI-compatible surface does. A tool call it issues carries a
+   * `thought_signature`, and sending the call back without one is refused with
+   * "Function call is missing a thought_signature in functionCall parts". So a
+   * streamed turn could make a tool call and then be unable to continue the
+   * conversation that contained it, while the identical non-streamed turn was
+   * fine.
+   *
+   * Nothing here interprets or invents these fields. They are carried, which is
+   * what the other path already did by doing nothing at all.
+   */
+  extra: Record<string, unknown>;
+  /** The same, for keys the provider added inside `function`. */
+  functionExtra: Record<string, unknown>;
 }
 
 interface OpenAiStreamDelta {
@@ -817,7 +869,9 @@ interface OpenAiStreamDelta {
   tool_calls?: Array<{
     index?: number;
     id?: string;
-    function?: { name?: string; arguments?: string };
+    function?: { name?: string; arguments?: string; [key: string]: unknown };
+    /** Providers add their own; see {@link OpenAiToolDraft.extra}. */
+    [key: string]: unknown;
   }>;
 }
 
@@ -833,10 +887,23 @@ function mergeToolDelta(
   delta: NonNullable<OpenAiStreamDelta['tool_calls']>[number],
 ): void {
   const index = typeof delta.index === 'number' ? delta.index : 0;
-  const draft = drafts.get(index) ?? { id: '', name: '', arguments: '' };
+  const draft = drafts.get(index) ?? { id: '', name: '', arguments: '', extra: {}, functionExtra: {} };
   if (delta.id) draft.id = delta.id;
   if (delta.function?.name && !draft.name) draft.name = delta.function.name;
   if (delta.function?.arguments) draft.arguments += delta.function.arguments;
+
+  // Anything this file does not already model. Later frames win, which matches
+  // how the rest of a delta merges, and the four keys handled above are skipped
+  // so a partial `arguments` fragment cannot overwrite the accumulated string.
+  for (const [key, value] of Object.entries(delta)) {
+    if (key === 'index' || key === 'id' || key === 'type' || key === 'function') continue;
+    if (value !== undefined) draft.extra[key] = value;
+  }
+  for (const [key, value] of Object.entries(delta.function ?? {})) {
+    if (key === 'name' || key === 'arguments') continue;
+    if (value !== undefined) draft.functionExtra[key] = value;
+  }
+
   drafts.set(index, draft);
 }
 
@@ -932,9 +999,10 @@ async function readOpenAiStream(
       ...(calls.length
         ? {
             tool_calls: calls.map((draft) => ({
+              ...draft.extra,
               id: draft.id,
               type: 'function',
-              function: { name: draft.name, arguments: draft.arguments },
+              function: { ...draft.functionExtra, name: draft.name, arguments: draft.arguments },
             })),
           }
         : {}),
@@ -1133,6 +1201,159 @@ async function streamAnthropic(
  */
 const NO_STREAMING = new Set<string>();
 
+/**
+ * A refusal that is actually about streaming.
+ *
+ * The fallback used to trigger on any `'request'` error, which is far too
+ * broad: `'request'` is also what a plain content 400 becomes — a schema the
+ * provider dislikes, a message sequence it will not accept, a model it cannot
+ * resolve. Retrying one of those sends the identical request a second time,
+ * gets the identical rejection, bills for both, and — worse — puts the endpoint
+ * in {@link NO_STREAMING} for the rest of the session, silently turning
+ * streaming off over a fault streaming never caused.
+ *
+ * Production showed this happening: two 400s two seconds apart, 11,999 and
+ * 11,985 bytes. The difference is fourteen characters, which is exactly
+ * `,"stream":true` — the retry, and nothing else.
+ *
+ * So the message has to name the thing. A provider that will not stream says
+ * so; a provider objecting to the payload talks about the payload.
+ */
+function refusedStreaming(error: unknown): boolean {
+  return error instanceof ProviderError && error.kind === 'request' && /\bstream/i.test(error.message);
+}
+
+/**
+ * How many times a transient upstream failure is retried before giving up.
+ *
+ * Two retries, so three attempts in total. Enough to ride out the rate limit a
+ * burst of agent steps provokes, few enough that a provider which is genuinely
+ * down is reported as down rather than waited on for minutes.
+ */
+export const RETRY_LIMIT = 2;
+
+/**
+ * The first backoff. Doubles per attempt, capped by {@link MAX_BACKOFF_MS}.
+ *
+ * Deliberately short. The burst is prevented by pacing the agent loop, not by
+ * waiting after the fact, so this only has to ride out a blip — an overloaded
+ * model that clears in a moment. A quota that is genuinely spent will not come
+ * back in two seconds however long we sit on it, and for that case the
+ * provider's own `retry-after` decides, or the failure is reported with
+ * `retryAt` attached so the person can choose.
+ *
+ * It also bounds what a failing turn costs: three attempts add about a second
+ * and a half, not most of a minute.
+ */
+export const BASE_BACKOFF_MS = 500;
+
+/**
+ * The longest a turn will be held open waiting for a provider to recover.
+ *
+ * A ceiling, not a target. A provider that asks for longer than this is not
+ * saying "wait a moment", it is saying "come back later" — and blocking the
+ * panel for a minute to honour that is worse for the user than reporting it,
+ * because the store already carries `retryAt` and `lastPrompt` and the panel
+ * already offers an informed Retry. Waiting is for the pause a burst causes;
+ * anything longer belongs to the person, not the loop.
+ */
+export const MAX_BACKOFF_MS = 8_000;
+
+/**
+ * Which failures are worth trying again.
+ *
+ * Deliberately two kinds and no more. A rate limit and a 5xx are the provider
+ * saying "not now"; everything else is it saying "not this". Retrying a bad
+ * key, a malformed request or a timeout is a second identical failure and,
+ * for the rate limit case, one more request against the ceiling that caused it.
+ */
+function transient(error: unknown): error is ProviderError {
+  return error instanceof ProviderError && (error.kind === 'rate-limited' || error.kind === 'server');
+}
+
+/**
+ * How long to wait before attempt `attempt + 1`.
+ *
+ * The provider's own `retry-after` wins when it gave one — it knows its window
+ * and we are guessing. Otherwise exponential with jitter, because several tabs
+ * backing off in lockstep re-create the burst they are backing off from.
+ */
+function backoffFor(attempt: number, error: ProviderError): number | null {
+  if (error.retryAt) {
+    const asked = error.retryAt * 1000 - Date.now();
+    // Longer than we are willing to hold the turn: report it now, with the
+    // provider's own window attached, rather than freeze behind it.
+    if (asked > MAX_BACKOFF_MS) return null;
+    if (asked > 0) return asked;
+  }
+  const step = BASE_BACKOFF_MS * 2 ** attempt;
+  return Math.min(step + Math.random() * step * 0.25, MAX_BACKOFF_MS);
+}
+
+/** A cancellable wait. The Stop button must end a backoff, not outlast it. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const done = () => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+/**
+ * One completion, retried through a provider's bad minute.
+ *
+ * An agent turn is up to {@link MAX_STEPS} calls fired back to back, which is
+ * enough to trip a per-minute quota partway through a task. Before this, that
+ * ended the whole turn: several steps of real work were finished, and the only
+ * thing the user saw was "the provider is rate limiting this key".
+ *
+ * The retry sits *around the model call and nothing else*, which is what makes
+ * it safe. Tools for earlier steps have already run and are already in the
+ * transcript; re-sending the request replays no side effect, writes no file
+ * twice, and runs no command again. It asks the same question once more.
+ *
+ * A stream that has already shown text is never retried. The user is reading an
+ * answer; beginning it again would print it twice.
+ */
+async function withTransientRetry(
+  signal: AbortSignal,
+  stream: StreamHandler | null,
+  run: (handler: StreamHandler | null) => Promise<CompletionResult>,
+  onRetry?: (attempt: number, delayMs: number, error: ProviderError) => void,
+): Promise<CompletionResult> {
+  for (let attempt = 0; ; attempt += 1) {
+    let shown = false;
+    const watched: StreamHandler | null = stream
+      ? {
+          onText: (text) => {
+            shown = true;
+            stream.onText(text);
+          },
+        }
+      : null;
+
+    try {
+      return await run(watched);
+    } catch (error) {
+      if (shown || attempt >= RETRY_LIMIT || !transient(error)) throw error;
+      const delay = backoffFor(attempt, error);
+      // The provider asked for longer than a turn should wait. Its own reason
+      // and window travel with the error, so the panel can offer the retry.
+      if (delay === null) throw error;
+      onRetry?.(attempt + 1, delay, error);
+      await pause(delay, signal);
+    }
+  }
+}
+
 function streamKey(config: ProviderConfig): string {
   return `${config.kind}|${resolveBaseUrl(config)}|${config.model}`;
 }
@@ -1177,8 +1398,7 @@ async function withWholeAnswerFallback(
       },
     });
   } catch (error) {
-    const refused = error instanceof ProviderError && error.kind === 'request';
-    if (shown || !refused) throw error;
+    if (shown || !refusedStreaming(error)) throw error;
     NO_STREAMING.add(key);
     return whole();
   }
@@ -1193,7 +1413,17 @@ export function complete(
   signal: AbortSignal,
   hosted: HostedEndpoint | null = null,
   stream: StreamHandler | null = null,
+  /**
+   * Told when a transient failure is being waited out, so a caller can say so
+   * rather than appear to have stalled. Never carries a credential: the attempt
+   * number, the wait, and the provider's own typed reason.
+   */
+  onRetry?: (attempt: number, delayMs: number, error: ProviderError) => void,
 ): Promise<CompletionResult> {
+  const attempt = (
+    run: (handler: StreamHandler | null) => Promise<CompletionResult>,
+  ): Promise<CompletionResult> => withTransientRetry(signal, stream, run, onRetry);
+
   if (config.kind === 'anthropic') {
     if (!apiKey) {
       // Rejected, never thrown: the signature promises a promise, and a caller
@@ -1202,32 +1432,36 @@ export function complete(
         new ProviderError('Add an Anthropic API key to use the assistant.', 'not-configured'),
       );
     }
-    return withWholeAnswerFallback(
-      config,
-      stream,
-      (handler) => streamAnthropic(config, apiKey, system, messages, tools, signal, handler),
-      () => callAnthropic(config, apiKey, system, messages, tools, signal),
+    return attempt((handler) =>
+      withWholeAnswerFallback(
+        config,
+        handler,
+        (h) => streamAnthropic(config, apiKey, system, messages, tools, signal, h),
+        () => callAnthropic(config, apiKey, system, messages, tools, signal),
+      ),
     );
   }
   if (config.kind === 'openai') {
-    return withWholeAnswerFallback(
-      config,
-      stream,
-      (handler) =>
-        streamOpenAi(config, apiKey, system, messages, tools, signal, 'The provider', null, handler),
-      () => callOpenAi(config, apiKey, system, messages, tools, signal),
+    return attempt((handler) =>
+      withWholeAnswerFallback(
+        config,
+        handler,
+        (h) => streamOpenAi(config, apiKey, system, messages, tools, signal, 'The provider', null, h),
+        () => callOpenAi(config, apiKey, system, messages, tools, signal),
+      ),
     );
   }
   if (config.kind === 'gemini') {
     // Hosted: the deployment's key, behind its own sign-in check. The browser
     // has no Gemini credential to be missing, so there is nothing to ask for.
     if (hosted) {
-      return withWholeAnswerFallback(
-        config,
-        stream,
-        (handler) =>
-          streamOpenAi(config, '', system, messages, tools, signal, 'Gemini', hosted, handler),
-        () => callOpenAi(config, '', system, messages, tools, signal, 'Gemini', hosted),
+      return attempt((handler) =>
+        withWholeAnswerFallback(
+          config,
+          handler,
+          (h) => streamOpenAi(config, '', system, messages, tools, signal, 'Gemini', hosted, h),
+          () => callOpenAi(config, '', system, messages, tools, signal, 'Gemini', hosted),
+        ),
       );
     }
     if (!apiKey) {
@@ -1239,12 +1473,13 @@ export function complete(
         new ProviderError('Add a Gemini API key to use the assistant.', 'not-configured'),
       );
     }
-    return withWholeAnswerFallback(
-      config,
-      stream,
-      (handler) =>
-        streamOpenAi(config, apiKey, system, messages, tools, signal, 'Gemini', null, handler),
-      () => callOpenAi(config, apiKey, system, messages, tools, signal, 'Gemini'),
+    return attempt((handler) =>
+      withWholeAnswerFallback(
+        config,
+        handler,
+        (h) => streamOpenAi(config, apiKey, system, messages, tools, signal, 'Gemini', null, h),
+        () => callOpenAi(config, apiKey, system, messages, tools, signal, 'Gemini'),
+      ),
     );
   }
   return Promise.reject(

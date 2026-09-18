@@ -1,4 +1,5 @@
 import {
+  ProviderError,
   assistantMessage,
   complete,
   toolResultMessage,
@@ -7,7 +8,7 @@ import {
   type HostedResolver,
   type ProviderConfig,
 } from '@/lib/ai/provider';
-import { runTool, toolsFor, type ToolContext } from '@/lib/ai/tools';
+import { runTool, toolsForTurn, type ToolContext } from '@/lib/ai/tools';
 import { errorMessage, uid } from '@/lib/utils';
 
 /**
@@ -55,6 +56,28 @@ export interface AgentTurn {
    */
   hostedEndpoint?: HostedResolver;
   /**
+   * Told when a transient provider failure is being waited out.
+   *
+   * The turn is not stuck and has not failed; it is about to try the same call
+   * again. Without this the panel shows "Working…" through a backoff and looks
+   * frozen. Carries no credential — an attempt number, a wait, and the typed
+   * reason.
+   */
+  onRetry?: (attempt: number, delayMs: number, error: ProviderError) => void;
+  /**
+   * Withhold the mutating tools for this turn.
+   *
+   * Set by a workflow that declares `mutates: false` — "Review", "Explain".
+   * Narrowing only: a turn can never gain a tool the caller's role denies.
+   */
+  readOnly?: boolean;
+  /**
+   * Milliseconds to wait between model calls. Defaults to
+   * {@link STEP_PACING_MS}; zero disables pacing, which is what a test that
+   * drives many steps wants.
+   */
+  pacingMs?: number;
+  /**
    * Ask for the answer as it is written. Defaults to on.
    *
    * Off makes each step one whole request, which is what a caller with nothing
@@ -92,6 +115,39 @@ function addUsage(tally: UsageTally, usage: CompletionUsage | null | undefined):
 }
 
 export const MAX_STEPS = 12;
+
+/**
+ * How long to leave between one step's model call and the next.
+ *
+ * A turn is a loop, and the loop had no spacing at all: production logged four
+ * requests inside six seconds, and the fourth came back 429. The provider's
+ * per-minute allowance is not a budget for a burst, and the agent was spending
+ * it like one.
+ *
+ * A second is chosen to be small enough that a multi-step turn still feels
+ * immediate and large enough that twelve steps cannot look like a flood. It is
+ * applied *between* calls only, so the single call an ordinary chat question
+ * makes is never delayed by it.
+ */
+export const STEP_PACING_MS = 1_000;
+
+/** A pause that the Stop button ends, rather than one it has to outlast. */
+function pace(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (ms <= 0) return resolve();
+    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const done = () => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
 
 /**
  * How many times the agent may react to a failing verification before it has
@@ -206,12 +262,18 @@ export async function runAgent(
   signal: AbortSignal,
 ): Promise<AgentResult> {
   const messages = [...transcript];
-  const tools = toolsFor(ctx.canWrite);
+  // Narrowed by the turn as well as by the role. A read-only workflow says in
+  // its prompt that it will not change anything; withholding the four mutating
+  // tools is what makes that a control rather than a request.
+  const tools = toolsForTurn(ctx.canWrite, turn.readOnly ?? false);
   let finalText = '';
   let steps = 0;
   let usage: UsageTally = { inputTokens: 0, outputTokens: 0, reported: 0, steps: 0 };
 
   while (steps < MAX_STEPS) {
+    // Between calls, never before the first: a one-step turn — every ordinary
+    // chat question — is as fast as it ever was.
+    if (steps > 0) await pace(turn.pacingMs ?? STEP_PACING_MS, signal);
     steps += 1;
     const response = await complete(
       config,
@@ -224,6 +286,7 @@ export async function runAgent(
       // The same callback the finished text goes to, given the text so far, so
       // the panel shows the answer being written instead of a spinner.
       turn.stream === false ? null : { onText: turn.onText },
+      turn.onRetry,
     );
     usage = addUsage(usage, response.usage);
 

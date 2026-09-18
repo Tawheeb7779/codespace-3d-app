@@ -77,8 +77,18 @@ interface AiState {
    */
   errorKind: ProviderErrorKind | null;
   retryAt: number | null;
+  /**
+   * Set while a transient provider failure is being waited out.
+   *
+   * Distinct from `error`: nothing has failed yet. The panel says so rather
+   * than showing the same "Working…" it shows for real progress, because a
+   * silent four-second pause is indistinguishable from a hang.
+   */
+  retrying: { attempt: number; delayMs: number; kind: ProviderErrorKind } | null;
   /** The prompt of the last turn, so a failed task can be retried as sent. */
   lastPrompt: string | null;
+  /** Whether {@link lastPrompt} was launched as a read-only turn, so Retry is too. */
+  lastReadOnly: boolean;
   /**
    * What the last completed turn cost, as the provider reported it.
    *
@@ -100,7 +110,7 @@ interface AiState {
   setProvider: (patch: Partial<ProviderConfig>) => void;
   setApiKey: (key: string) => void;
   setAllowDestructive: (allowed: boolean) => void;
-  send: (prompt: string) => Promise<void>;
+  send: (prompt: string, options?: { readOnly?: boolean }) => Promise<void>;
   /** Run a named workflow through the same agent loop as a typed request. */
   runWorkflow: (id: WorkflowId) => Promise<void>;
   setContextSource: (source: ContextSource, enabled: boolean) => void;
@@ -559,7 +569,9 @@ export const useAiStore = create<AiState>()(
       error: null,
       errorKind: null,
       retryAt: null,
+      retrying: null,
       lastPrompt: null,
+      lastReadOnly: false,
       usage: null,
       context: DEFAULT_CONTEXT,
       selection: '',
@@ -599,10 +611,11 @@ export const useAiStore = create<AiState>()(
           set({ error: blocked, errorKind: null });
           return;
         }
-        await get().send(workflow.prompt(scope));
+        // The workflow's own declaration, not a guess from its wording.
+        await get().send(workflow.prompt(scope), { readOnly: !workflow.mutates });
       },
 
-      async send(prompt) {
+      async send(prompt, options) {
         const text = prompt.trim();
         if (!text || get().running) return;
 
@@ -639,7 +652,9 @@ export const useAiStore = create<AiState>()(
           error: null,
           errorKind: null,
           retryAt: null,
+          retrying: null,
           lastPrompt: text,
+          lastReadOnly: options?.readOnly ?? false,
           usage: null,
         }));
         recordActivity('agent.started', text);
@@ -695,13 +710,16 @@ export const useAiStore = create<AiState>()(
               onToolStart: (tool) => useAgentStore.getState().noteActivityPhase(tool),
               onPlan: (plan) => useAgentStore.getState().setPlan(plan),
               verifyAfterEdits: useSettingsStore.getState().agent.verifyAfterEdits,
+              readOnly: options?.readOnly ?? false,
+              onRetry: (attempt, delayMs, error) =>
+                set({ retrying: { attempt, delayMs, kind: error.kind } }),
               // Null for every bring-your-own-key provider, which is every
               // provider but the hosted Gemini this deployment pays for.
               hostedEndpoint: hostedResolverFor(get().provider.kind) ?? undefined,
             },
             controller.signal,
           );
-          set({ transcript: result.transcript, running: false, usage: result.usage });
+          set({ transcript: result.transcript, running: false, usage: result.usage, retrying: null });
           await useFileStore.getState().flush();
           const finished = useAgentStore.getState().task;
           useAgentStore.getState().finish('completed');
@@ -719,6 +737,7 @@ export const useAiStore = create<AiState>()(
           }));
           set({
             running: false,
+            retrying: null,
             error: message,
             errorKind: error instanceof ProviderError ? error.kind : null,
             retryAt: error instanceof ProviderError ? error.retryAt : null,
@@ -741,6 +760,7 @@ export const useAiStore = create<AiState>()(
        */
       async retry() {
         const prompt = get().lastPrompt;
+        const readOnly = get().lastReadOnly;
         if (!prompt || get().running) return;
         set((state) => ({
           // Drop the failed exchange so the retry is not read as a second ask.
@@ -749,14 +769,14 @@ export const useAiStore = create<AiState>()(
           errorKind: null,
           retryAt: null,
         }));
-        await get().send(prompt);
+        await get().send(prompt, { readOnly });
       },
 
       cancel() {
         // Abort first so no further model or tool call starts, then settle the
         // task — which also releases any approval the agent is blocked on.
         controller?.abort();
-        set({ running: false });
+        set({ running: false, retrying: null });
         useAgentStore.getState().finish('cancelled');
       },
 
