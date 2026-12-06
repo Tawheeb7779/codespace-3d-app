@@ -128,7 +128,7 @@ export const BRIDGE = `<script>
     var box = document.createElement('div');
     box.setAttribute('data-forge-overlay', '');
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:auto;padding:24px;' +
-      'background:#0b0f17;color:#e6e9f5;font:13px/1.6 ui-monospace,SFMono-Regular,monospace;';
+      'background:#080b09;color:#f2f5f3;font:13px/1.6 ui-monospace,SFMono-Regular,monospace;';
     var h = document.createElement('h1');
     h.textContent = title;
     h.style.cssText = 'font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#ffb4ab;margin:0 0 12px;';
@@ -215,7 +215,7 @@ export const BRIDGE = `<script>
     marker = document.createElement('div');
     marker.setAttribute('data-forge-inspect', '');
     marker.style.cssText = 'position:fixed;z-index:2147483646;pointer-events:none;' +
-      'border:1px solid #2bb3d6;background:rgba(43,179,214,0.16);border-radius:2px;' +
+      'border:1px solid #25b86a;background:rgba(37,184,106,0.16);border-radius:2px;' +
       'transition:all 60ms ease-out;';
     (document.body || document.documentElement).appendChild(marker);
     return marker;
@@ -407,19 +407,19 @@ function errorDocument(errors: BuildDiagnostic[]): string {
     )
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    body { margin:0; font: 13px/1.6 ui-monospace, SFMono-Regular, monospace; background:#0b0f17; color:#e6e9f5; padding:24px; }
+    body { margin:0; font: 13px/1.6 ui-monospace, SFMono-Regular, monospace; background:#080b09; color:#f2f5f3; padding:24px; }
     h1 { font-size: 13px; letter-spacing:.08em; text-transform:uppercase; color:#ffb4ab; margin:0 0 16px; }
     ul { list-style:none; margin:0; padding:0; display:grid; gap:12px; }
     li { border-left:2px solid #ffb4ab; padding-left:12px; }
-    .loc { display:block; color:#8c909f; font-size:11px; margin-bottom:2px; }
+    .loc { display:block; color:#a0aaa3; font-size:11px; margin-bottom:2px; }
     .msg { white-space:pre-wrap; }
   </style></head><body><h1>Build failed — ${errors.length} error${errors.length === 1 ? '' : 's'}</h1><ul>${rows}</ul>${BRIDGE}</body></html>`;
 }
 
 export function emptyDocument(message: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    body { margin:0; height:100vh; display:grid; place-items:center; background:#0b0f17;
-      color:#8c909f; font: 13px ui-sans-serif, system-ui, sans-serif; text-align:center; padding:24px; }
+    body { margin:0; height:100vh; display:grid; place-items:center; background:#080b09;
+      color:#a0aaa3; font: 13px ui-sans-serif, system-ui, sans-serif; text-align:center; padding:24px; }
   </style></head><body><p>${escapeHtml(message)}</p></body></html>`;
 }
 

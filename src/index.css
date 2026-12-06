@@ -19,55 +19,67 @@
    * floating above everything. Each step is a small luminance move, so the
    * hierarchy is legible without any of it shouting.
    *
-   * The accent sits at ~196°, a cyan-leaning signal blue. Blue is not a taste
-   * decision: success, warning and error already own green, amber and red, and
-   * an accent that shares a hue with a status is a control that looks like a
-   * verdict. `scripts/audit-contrast.mjs` measures every pair here against WCAG
-   * and holds the accent apart from all three by hue, so these are numbers
-   * rather than opinions.
+   * The surfaces carry a green cast rather than a blue one, and the accent is
+   * the brand's green. That costs something, and it is worth naming: success
+   * is green too, so the accent and the "this went well" colour can no longer
+   * be told apart by hue — the rule this palette used to satisfy.
+   *
+   * They are held apart by lightness instead. `--c-positive` is a pale mint
+   * well above the accent in luminance (1.8:1 between them), and a success
+   * state in this interface is never colour alone — it carries an icon and a
+   * word. `scripts/audit-contrast.mjs` measures both the WCAG ratios and that
+   * separation, so this is still numbers rather than opinion; what changed is
+   * which number is doing the work.
+   *
+   * Caution and danger keep their own hues and stay far from the accent
+   * (112° and 147°), so the two statuses that mean "stop and look" cannot be
+   * mistaken for an active control.
    */
   :root,
   [data-theme='forge-dark'] {
     color-scheme: dark;
-    --c-canvas: 11 13 16;
-    --c-surface: 17 20 24;
-    --c-surface-raised: 24 28 33;
-    --c-surface-sunken: 7 9 11;
-    --c-surface-overlay: 28 33 39;
-    --c-line: 36 42 50;
-    --c-line-strong: 57 66 78;
-    --c-ink: 227 231 237;
-    --c-ink-muted: 152 160 172;
-    --c-ink-faint: 109 117 129;
-    --c-accent: 56 176 214;
-    --c-accent-soft: 13 42 54;
-    --c-accent-ink: 5 13 17;
-    --c-positive: 61 199 130;
-    --c-caution: 230 176 74;
-    --c-danger: 240 113 113;
+    --c-canvas: 8 11 9; /* #080B09 */
+    --c-surface: 13 18 15; /* #0D120F */
+    --c-surface-raised: 18 26 21; /* #121A15 */
+    --c-surface-overlay: 21 31 25; /* #151F19 */
+    /* A step below the frame, so depth reads in both directions from it. */
+    --c-surface-sunken: 5 8 6; /* #050806 */
+    --c-line: 30 42 35; /* #1E2A23 */
+    --c-line-strong: 54 74 62; /* #364A3E */
+    --c-ink: 242 245 243; /* #F2F5F3 */
+    --c-ink-muted: 160 170 163; /* #A0AAA3 */
+    --c-ink-faint: 111 125 115; /* #6F7D73 */
+    --c-accent: 37 184 106; /* #25B86A */
+    --c-accent-soft: 18 61 42; /* #123D2A */
+    /* Near-black with a green cast, for text on an accent fill. */
+    --c-accent-ink: 4 20 11; /* #04140B */
+    --c-positive: 155 232 192; /* #9BE8C0 */
+    --c-caution: 224 160 60; /* #E0A03C */
+    --c-danger: 240 113 111; /* #F0716F */
   }
 
   [data-theme='forge-light'] {
     color-scheme: light;
-    --c-canvas: 246 247 249;
+    --c-canvas: 244 247 245;
     --c-surface: 255 255 255;
     /* Raised is a shade *down* in light, not up: on white, a row you are
        pointing at reads as recessed, and there is nowhere brighter to go. */
-    --c-surface-raised: 241 243 246;
-    --c-surface-sunken: 237 239 243;
+    --c-surface-raised: 237 242 239;
+    --c-surface-sunken: 231 237 233;
     --c-surface-overlay: 255 255 255;
-    --c-line: 223 226 232;
-    --c-line-strong: 190 196 205;
-    --c-ink: 21 25 31;
-    --c-ink-muted: 85 92 103;
-    --c-ink-faint: 116 124 136;
-    --c-accent: 13 116 156;
-    --c-accent-soft: 219 240 248;
+    --c-line: 217 226 220;
+    --c-line-strong: 176 191 182;
+    --c-ink: 14 21 17;
+    --c-ink-muted: 76 90 82;
+    --c-ink-faint: 96 110 101;
+    /* Darker than the dark theme's green: #25B86A on white is 2.2:1, which is
+       not a focus ring anyone can see. */
+    --c-accent: 13 110 63;
+    --c-accent-soft: 220 243 230;
     --c-accent-ink: 255 255 255;
-    /* Darker than the dark theme's equivalents: the same hue that reads
-       clearly on graphite is unreadable on white, and a status nobody can
-       read is not a status. */
-    --c-positive: 13 119 66;
+    /* Here the separation runs the other way — success is the *darker* green,
+       because on white there is no room above the accent. */
+    --c-positive: 5 57 32;
     --c-caution: 141 92 6;
     --c-danger: 186 40 40;
   }

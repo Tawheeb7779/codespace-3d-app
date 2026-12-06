@@ -80,11 +80,30 @@ const PAIRS = [
  * status is a design bug, so they are held apart by hue.
  */
 const DISTINCT = [
-  ['c-accent', 'c-positive', 'the accent must not read as success'],
   ['c-accent', 'c-caution', 'the accent must not read as a warning'],
   ['c-accent', 'c-danger', 'the accent must not read as an error'],
   ['c-positive', 'c-caution', 'success and warning'],
   ['c-caution', 'c-danger', 'warning and error'],
+];
+
+/**
+ * Pairs that share a hue on purpose, and so have to be separated some other
+ * way.
+ *
+ * `c-accent` and `c-positive` used to be held apart by hue like the rest.
+ * ElvoCode's brand colour is green, and success is green, so that rule became
+ * impossible to satisfy without making one of them lie about what it is — a
+ * lime "success" reads as a second brand colour, a teal one reads as info.
+ *
+ * Dropping the check instead would be worse: the risk it guarded against —
+ * an active control that looks like a verdict — is real and did not go away.
+ * So the guarantee is kept and the measurement changed. The two must differ
+ * in luminance enough to be told apart at a glance, and a success state in
+ * this interface always carries an icon and a word as well, never colour on
+ * its own.
+ */
+const TELL_APART_BY_LIGHTNESS = [
+  ['c-accent', 'c-positive', 1.8, 'the accent and success share a hue, so lightness must separate them'],
 ];
 
 /** Hue in degrees, for the separation check. */
@@ -140,6 +159,15 @@ for (const [selector, label] of [
     if (!ok) failures += 1;
     console.log(
       `  ${ok ? 'ok  ' : 'FAIL'} ${apart.toFixed(0).padStart(5)}° apart (needs ${MIN_HUE_SEPARATION}) — ${role}`,
+    );
+  }
+
+  for (const [a, b, min, role] of TELL_APART_BY_LIGHTNESS) {
+    const ratio = contrast(theme[a], theme[b]);
+    const ok = ratio >= min;
+    if (!ok) failures += 1;
+    console.log(
+      `  ${ok ? 'ok  ' : 'FAIL'} ${ratio.toFixed(2).padStart(5)}:1 (needs ${min}) — ${role}`,
     );
   }
 }

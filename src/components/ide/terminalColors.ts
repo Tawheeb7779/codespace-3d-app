@@ -16,10 +16,10 @@ export const TERMINAL_COLORS = {
     // Exactly --c-surface-sunken (7 9 11). It had drifted to #070909, which is
     // invisible but is the drift this whole block is exposed to: xterm needs
     // literals, so nothing checks these against the tokens they stand for.
-    background: '#07090b',
-    foreground: '#e3e7ed',
-    cursor: '#38b0d6',
-    selectionBackground: '#12384a',
+    background: '#050806',
+    foreground: '#f2f5f3',
+    cursor: '#25b86a',
+    selectionBackground: '#123d2a',
     black: '#0b0d10',
     red: '#f07171',
     green: '#3dc782',
@@ -39,9 +39,9 @@ export const TERMINAL_COLORS = {
   },
   light: {
     background: '#ffffff',
-    foreground: '#15191f',
-    cursor: '#0d749c',
-    selectionBackground: '#dbf0f8',
+    foreground: '#0e1511',
+    cursor: '#0d6e3f',
+    selectionBackground: '#dcf3e6',
     black: '#15191f',
     red: '#ba2828',
     green: '#0d7742',

@@ -80,9 +80,9 @@ export async function dispatch(request: Request): Promise<Response> {
   --space-3: 12px;
   --radius: 6px;
 
-  --surface: #111418;
-  --ink: #e3e7ed;
-  --accent: #38b0d6;
+  --surface: #0d120f;
+  --ink: #f2f5f3;
+  --accent: #25b86a;
 }
 
 .panel {
