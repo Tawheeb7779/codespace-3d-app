@@ -1,7 +1,7 @@
-# Deploy the ai-proxy Edge Function to Supabase.
+# Deploy Edge Functions to Supabase.
 #
-# Manual only. This function holds the deployment's Gemini credential and is
-# the single path from a browser session to the provider, so a deploy is a
+# Manual only. `ai-proxy` holds the deployment's Gemini credential and is the
+# single path from a browser session to the provider, so a deploy is a
 # deliberate act rather than something that happens on every push.
 #
 # Nothing here is a secret except SUPABASE_ACCESS_TOKEN. The project ref is in
@@ -9,10 +9,17 @@
 # set here on purpose: it belongs to the Edge Function's own environment and is
 # managed with `supabase secrets set`. A key added to GitHub would be a second
 # copy of it in a second place, which is one more place to leak from.
-name: Deploy ai-proxy
+name: Deploy Supabase functions
 
 on:
   workflow_dispatch:
+    inputs:
+      functions:
+        description: 'Which functions to deploy, space separated'
+        required: true
+        # The three share `_shared/http.ts`, so a change there has to reach all
+        # of them or the CORS answer differs by function.
+        default: 'ai-proxy github-oauth github-proxy'
 
 # Read-only: this job checks out code and talks to Supabase. It has no reason
 # to write to the repository.
@@ -23,12 +30,11 @@ permissions:
 # function, and the one that finished last would win regardless of which was
 # newer.
 concurrency:
-  group: deploy-ai-proxy
+  group: deploy-supabase-functions
   cancel-in-progress: false
 
 env:
   PROJECT_REF: awgdurlvfqxtdadpuzse
-  FUNCTION_NAME: ai-proxy
 
 jobs:
   deploy:
@@ -41,31 +47,43 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Report what is being deployed
+        env:
+          FUNCTIONS: ${{ inputs.functions }}
         run: |
-          echo "ref:      ${{ github.ref }}"
-          echo "sha:      ${{ github.sha }}"
-          echo "function: ${FUNCTION_NAME}"
-          echo "project:  ${PROJECT_REF}"
+          echo "ref:       ${{ github.ref }}"
+          echo "sha:       ${{ github.sha }}"
+          echo "functions: ${FUNCTIONS}"
+          echo "project:   ${PROJECT_REF}"
 
-      # Fail here rather than at the CLI. A ref without this file would
-      # otherwise reach `functions deploy` and produce a less obvious error.
-      - name: Confirm the function exists on this ref
+      # Fail here rather than at the CLI. A ref missing one of these would
+      # otherwise reach `functions deploy` and produce a less obvious error —
+      # and it would do so after the earlier ones had already been replaced.
+      - name: Confirm every named function exists on this ref
+        env:
+          FUNCTIONS: ${{ inputs.functions }}
         run: |
-          test -f "supabase/functions/${FUNCTION_NAME}/index.ts" \
-            || { echo "::error::supabase/functions/${FUNCTION_NAME}/index.ts is not present on this ref"; exit 1; }
+          for name in ${FUNCTIONS}; do
+            test -f "supabase/functions/${name}/index.ts" \
+              || { echo "::error::supabase/functions/${name}/index.ts is not present on this ref"; exit 1; }
+          done
 
       - name: Set up the Supabase CLI
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
-      # Only this function. The repository holds github-oauth and github-proxy
-      # as well, and naming the function explicitly is what keeps an unrelated
-      # one from being replaced by a deploy nobody asked for.
-      - name: Deploy ${{ env.FUNCTION_NAME }}
+      # `--yes` is load-bearing. The CLI asks for confirmation before replacing
+      # a function, and on a runner there is no terminal to answer it: without
+      # the flag it stops with "This run can't ask because stdout is not a
+      # terminal" and changes nothing, which is what the previous deploy did.
+      - name: Deploy
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          FUNCTIONS: ${{ inputs.functions }}
         run: |
           test -n "${SUPABASE_ACCESS_TOKEN}" \
             || { echo "::error::SUPABASE_ACCESS_TOKEN is not set for this repository"; exit 1; }
-          supabase functions deploy "${FUNCTION_NAME}" --use-api --project-ref "${PROJECT_REF}"
+          for name in ${FUNCTIONS}; do
+            echo "--- deploying ${name} ---"
+            supabase functions deploy "${name}" --use-api --project-ref "${PROJECT_REF}" --yes
+          done
