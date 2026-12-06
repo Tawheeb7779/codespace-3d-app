@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,11 +12,13 @@ import {
   KeyRound,
   Layers,
   Lock,
+  Menu,
   Search,
   ShieldCheck,
   Sparkles,
   SquareTerminal,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -96,15 +98,25 @@ function SectionHeading({
   );
 }
 
+/** The in-page sections, named once so the two navs cannot drift apart. */
+const SECTIONS = [
+  { href: '#features', label: 'Features' },
+  { href: '#editor', label: 'Editor' },
+  { href: '#assistant', label: 'Assistant' },
+  { href: '#collaboration', label: 'Collaboration' },
+  { href: '#stack', label: 'Stack' },
+] as const;
+
 export default function LandingPage() {
   const status = useAuthStore((s) => s.status);
   const signedIn = status === 'authenticated';
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden bg-canvas">
       <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur">
         <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="tap-target flex items-center gap-2 text-ink" aria-label="TA CODE home">
+          <Link to="/" className="tap-target flex items-center gap-2 text-ink" aria-label="ElvoCode home">
             <Wordmark />
             <Badge tone="neutral" className="hidden sm:inline-flex">
               IDE
@@ -112,21 +124,11 @@ export default function LandingPage() {
           </Link>
 
           <div className="hidden items-center gap-6 text-base text-ink-muted md:flex">
-            <a href="#features" className="transition-colors hover:text-ink">
-              Features
-            </a>
-            <a href="#editor" className="transition-colors hover:text-ink">
-              Editor
-            </a>
-            <a href="#assistant" className="transition-colors hover:text-ink">
-              Assistant
-            </a>
-            <a href="#collaboration" className="transition-colors hover:text-ink">
-              Collaboration
-            </a>
-            <a href="#stack" className="transition-colors hover:text-ink">
-              Stack
-            </a>
+            {SECTIONS.map((section) => (
+              <a key={section.href} href={section.href} className="transition-colors hover:text-ink">
+                {section.label}
+              </a>
+            ))}
           </div>
 
           <div className="flex items-center gap-2">
@@ -150,8 +152,51 @@ export default function LandingPage() {
                 </Link>
               </>
             )}
+
+            {/* Below `md` the section links are gone and, under `sm`, so is
+                Sign in — which left a phone with no way into either. This is
+                that way. */}
+            <button
+              type="button"
+              className="tap-target -mr-1 inline-flex items-center justify-center rounded p-2 text-ink-muted transition-colors hover:text-ink md:hidden"
+              aria-expanded={menuOpen}
+              aria-controls="landing-mobile-menu"
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
         </nav>
+
+        {menuOpen && (
+          <div id="landing-mobile-menu" className="border-t border-line px-4 pb-4 pt-2 md:hidden">
+            <ul className="flex flex-col">
+              {SECTIONS.map((section) => (
+                <li key={section.href}>
+                  <a
+                    href={section.href}
+                    className="tap-target block py-2.5 text-base text-ink-muted transition-colors hover:text-ink"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {section.label}
+                  </a>
+                </li>
+              ))}
+              {!signedIn && (
+                <li className="mt-1 border-t border-line pt-2 sm:hidden">
+                  <Link
+                    to="/signin"
+                    className="tap-target block py-2.5 text-base text-ink transition-colors hover:text-ink"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Sign in
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
       </header>
 
       <main>
@@ -167,7 +212,7 @@ export default function LandingPage() {
                 A real IDE that opens in a tab
               </h1>
               <p className="mx-auto mt-5 max-w-2xl text-lg text-ink-muted">
-                TA CODE gives you the editor, terminal, bundler, version control and preview of a
+                ElvoCode gives you the editor, terminal, bundler, version control and preview of a
                 local setup, with nothing to install. Every panel does the thing it says it does.
               </p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -212,7 +257,7 @@ export default function LandingPage() {
             <SectionHeading
               eyebrow="What you get"
               title="The full loop, not a code viewer"
-              body="Write, build, run, inspect, commit. TA CODE closes the loop in the browser instead of stopping at syntax highlighting."
+              body="Write, build, run, inspect, commit. ElvoCode closes the loop in the browser instead of stopping at syntax highlighting."
             />
             <div className="mt-12 grid gap-4 md:grid-cols-3">
               {[
@@ -259,7 +304,7 @@ export default function LandingPage() {
             <SectionHeading
               eyebrow="Capabilities"
               title="Built like a tool, not a demo"
-              body="Each of these is wired to real behaviour. Where a browser genuinely cannot do something, TA CODE says so instead of faking it."
+              body="Each of these is wired to real behaviour. Where a browser genuinely cannot do something, ElvoCode says so instead of faking it."
             />
             <div className="mt-12 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => (
@@ -440,7 +485,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-5 text-sm text-ink-faint">
             <a
               className="tap-target inline-flex items-center gap-1.5 transition-colors hover:text-ink"
-              href="https://github.com"
+              href="https://github.com/Tawheeb7779/codespace-3d-app"
               target="_blank"
               rel="noreferrer noopener"
             >
