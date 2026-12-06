@@ -17,6 +17,15 @@ const SettingsPage = lazy(() => import('@/routes/SettingsPage'));
 const GithubCallbackPage = lazy(() => import('@/routes/GithubCallbackPage'));
 const InvitePage = lazy(() => import('@/routes/InvitePage'));
 
+// The public pages are text. They are lazy for the same reason the IDE is —
+// nobody reading the privacy policy needs Monaco — but they share one chunk
+// with each other, since a visitor on one is likely to open another.
+const AboutPage = lazy(() => import('@/routes/AboutPage'));
+const DocsPage = lazy(() => import('@/routes/DocsPage'));
+const FaqPage = lazy(() => import('@/routes/FaqPage'));
+const PrivacyPage = lazy(() => import('@/routes/PrivacyPage'));
+const TermsPage = lazy(() => import('@/routes/TermsPage'));
+
 function FullPageSpinner({ label }: { label: string }) {
   return (
     <div className="ta-ground flex h-full w-full flex-col items-center justify-center gap-3">
@@ -50,6 +59,12 @@ export default function App() {
       <Suspense fallback={<FullPageSpinner label="Loading…" />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/docs" element={<DocsPage />} />
+          <Route path="/docs/:sectionId" element={<DocsPage />} />
+          <Route path="/faq" element={<FaqPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route path="/signin" element={<AuthPage mode="signin" />} />
           <Route path="/signup" element={<AuthPage mode="signup" />} />
           <Route path="/auth/callback" element={<AuthPage mode="callback" />} />

@@ -6,6 +6,11 @@
 
 User-agent: *
 Allow: /$
+Allow: /about
+Allow: /docs
+Allow: /faq
+Allow: /privacy
+Allow: /terms
 Allow: /signin
 Allow: /signup
 Disallow: /dashboard
