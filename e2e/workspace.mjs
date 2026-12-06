@@ -158,7 +158,12 @@ try {
    */
   await step('6. an unsaved file is marked in the explorer', async () => {
     await page.goto(`${BASE}/settings`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+    // Auto save is an editor behaviour and lives under Editor. Workspace holds
+    // session restore and the delete confirmation. This step used to open
+    // Workspace and wait thirty seconds for a switch that was never there —
+    // and because it then never navigated back, the eleven steps after it
+    // failed too, each waiting for a command palette on the settings page.
+    await page.getByRole('button', { name: 'Editor', exact: true }).click();
     const autoSave = page.getByLabel('Auto save');
     if (await autoSave.isChecked()) await autoSave.click();
     await page.waitForTimeout(400);

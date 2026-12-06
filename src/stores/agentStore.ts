@@ -276,7 +276,16 @@ export const useAgentStore = create<AgentState>()((set, get) => ({
       task: ended,
       pending: null,
       lockedProjectId: null,
-      history: [ended, ...get().history].slice(0, MAX_HISTORY),
+      // A task can reach an end twice — a cancel landing as the last tool call
+      // settles, for instance — and the second pass used to push the same id
+      // into history again. React then rendered two rows under one key and
+      // warned that it may duplicate or omit them, which is a history that
+      // cannot be trusted to say what happened. The later record wins; the
+      // earlier one is replaced rather than kept beside it.
+      history: [ended, ...get().history.filter((entry) => entry.id !== ended.id)].slice(
+        0,
+        MAX_HISTORY,
+      ),
     });
   },
 
