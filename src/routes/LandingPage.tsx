@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -7,26 +7,25 @@ import {
   Cpu,
   FileCode2,
   GitBranch,
-  Github,
   Globe,
   KeyRound,
   Layers,
   Lock,
-  Menu,
   Search,
   ShieldCheck,
   Sparkles,
   SquareTerminal,
   Users,
-  X,
   Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { SiteFooter } from '@/components/marketing/SiteFooter';
+import { SiteHeader } from '@/components/marketing/SiteHeader';
+import { FAQ } from '@/content/faq';
 import { Badge } from '@/components/ui/Primitives';
 
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
-import { Wordmark } from '@/components/ui/Wordmark';
 
 // Monaco is ~3 MB. Keeping the demo editor behind a lazy boundary keeps it out
 // of the landing page's initial chunk; the component itself waits for the
@@ -110,94 +109,10 @@ const SECTIONS = [
 export default function LandingPage() {
   const status = useAuthStore((s) => s.status);
   const signedIn = status === 'authenticated';
-  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden bg-canvas">
-      <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur">
-        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="tap-target flex items-center gap-2 text-ink" aria-label="ElvoCode home">
-            <Wordmark />
-            <Badge tone="neutral" className="hidden sm:inline-flex">
-              IDE
-            </Badge>
-          </Link>
-
-          <div className="hidden items-center gap-6 text-base text-ink-muted md:flex">
-            {SECTIONS.map((section) => (
-              <a key={section.href} href={section.href} className="transition-colors hover:text-ink">
-                {section.label}
-              </a>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {signedIn ? (
-              <Link to="/dashboard">
-                <Button variant="primary" size="sm" trailing={<ArrowRight className="h-3.5 w-3.5" />}>
-                  Open dashboard
-                </Button>
-              </Link>
-            ) : (
-              <>
-                <Link to="/signin" className="hidden sm:block">
-                  <Button variant="ghost" size="sm">
-                    Sign in
-                  </Button>
-                </Link>
-                <Link to="/signup">
-                  <Button variant="primary" size="sm">
-                    Start building
-                  </Button>
-                </Link>
-              </>
-            )}
-
-            {/* Below `md` the section links are gone and, under `sm`, so is
-                Sign in — which left a phone with no way into either. This is
-                that way. */}
-            <button
-              type="button"
-              className="tap-target -mr-1 inline-flex items-center justify-center rounded p-2 text-ink-muted transition-colors hover:text-ink md:hidden"
-              aria-expanded={menuOpen}
-              aria-controls="landing-mobile-menu"
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
-        </nav>
-
-        {menuOpen && (
-          <div id="landing-mobile-menu" className="border-t border-line px-4 pb-4 pt-2 md:hidden">
-            <ul className="flex flex-col">
-              {SECTIONS.map((section) => (
-                <li key={section.href}>
-                  <a
-                    href={section.href}
-                    className="tap-target block py-2.5 text-base text-ink-muted transition-colors hover:text-ink"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    {section.label}
-                  </a>
-                </li>
-              ))}
-              {!signedIn && (
-                <li className="mt-1 border-t border-line pt-2 sm:hidden">
-                  <Link
-                    to="/signin"
-                    className="tap-target block py-2.5 text-base text-ink transition-colors hover:text-ink"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    Sign in
-                  </Link>
-                </li>
-              )}
-            </ul>
-          </div>
-        )}
-      </header>
+      <SiteHeader sections={SECTIONS} />
 
       <main>
         {/* Hero */}
@@ -450,6 +365,41 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* Questions, before the last ask rather than after it. The ones most
+            likely to stop somebody signing up are the ones about limits, so
+            they are on the way to the button and not buried on another page. */}
+        <section id="questions" className="border-t border-line py-24">
+          <div className="mx-auto max-w-3xl px-4 sm:px-6">
+            <p className="text-2xs font-medium uppercase tracking-wider text-accent">
+              Before you start
+            </p>
+            <h2 className="mt-3 text-2xl font-semibold text-ink sm:text-3xl">
+              The questions people actually ask
+            </h2>
+            <dl className="mt-10 flex flex-col divide-y divide-line border-y border-line">
+              {FAQ.slice(0, 4).map((entry) => (
+                <div key={entry.id} className="py-6">
+                  <dt className="text-lg text-ink">{entry.question}</dt>
+                  <dd className="mt-2 text-base leading-relaxed text-ink-muted">
+                    {entry.answer[0]}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-8 flex flex-wrap gap-6 text-base">
+              <Link to="/faq" className="text-accent underline-offset-2 hover:underline">
+                All questions
+              </Link>
+              <Link to="/docs" className="text-accent underline-offset-2 hover:underline">
+                Read the documentation
+              </Link>
+              <Link to="/about" className="text-accent underline-offset-2 hover:underline">
+                About ElvoCode
+              </Link>
+            </div>
+          </div>
+        </section>
+
         {/* CTA */}
         <section className="py-24">
           <div className="mx-auto max-w-3xl px-4 text-center sm:px-6">
@@ -476,27 +426,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line py-10">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2 text-ink-muted">
-            <Wordmark size="sm" />
-            <span className="text-sm text-ink-faint">A browser development environment</span>
-          </div>
-          <div className="flex items-center gap-5 text-sm text-ink-faint">
-            <a
-              className="tap-target inline-flex items-center gap-1.5 transition-colors hover:text-ink"
-              href="https://github.com/Tawheeb7779/codespace-3d-app"
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              <Github className="h-3.5 w-3.5" /> Source
-            </a>
-            <Link className="tap-target transition-colors hover:text-ink" to="/signin">
-              Sign in
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
