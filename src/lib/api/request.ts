@@ -3,7 +3,7 @@
  *
  * **The browser is the boundary, deliberately.** A request goes out through
  * `fetch` from the page, with the page's own origin and the user's own network
- * — it is not relayed through TA CODE's server. That costs something real:
+ * — it is not relayed through ElvoCode's server. That costs something real:
  * CORS applies, and a service that does not allow this origin cannot be called
  * from here. It buys something worth more: there is no server-side fetcher that
  * an arbitrary URL can be aimed at, so nothing here can be turned into a probe
@@ -12,7 +12,7 @@
  *
  * **Secret values are session-only.** A variable marked secret is held in
  * memory for as long as the tab is open and is never written to storage. This
- * is the same rule TA CODE's own security scanner enforces on a user's code —
+ * is the same rule ElvoCode's own security scanner enforces on a user's code —
  * a token in `localStorage` is readable by anything running on the page — and
  * an API client that broke it while flagging it elsewhere would be worth
  * nothing.

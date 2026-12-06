@@ -256,7 +256,7 @@ export function deploymentMetric(): Metric {
     state: 'unknown',
     summary: 'No deployment target configured.',
     unavailable:
-      'TA CODE has no deployment integration configured, so there is no deployment state to report.',
+      'ElvoCode has no deployment integration configured, so there is no deployment state to report.',
   };
 }
 

@@ -25,7 +25,7 @@ import { cx } from '@/lib/utils';
  *
  * This does not hold secret values, and says so where a value field would
  * otherwise be. A browser has nowhere to put a production credential that a
- * browser cannot also read — TA CODE's own scanner flags that pattern in a
+ * browser cannot also read — ElvoCode's own scanner flags that pattern in a
  * user's code, and a vault here that broke the same rule would be worth
  * nothing. What it manages is the part that can be managed truthfully: which
  * variables each environment needs, which are secret, where the code reads

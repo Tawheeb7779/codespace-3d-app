@@ -20,7 +20,7 @@ import type { ToolDefinition } from '@/lib/ai/tools';
  *    Google speaks `POST /chat/completions` with a bearer token there, which is
  *    exactly what {@link callOpenAi} already sends.
  *
- * There is no fourth shape where TA CODE holds the key. The app is a static
+ * There is no fourth shape where ElvoCode holds the key. The app is a static
  * site with no server of its own, so a key it "kept" would be a key it shipped
  * to every visitor.
  *
@@ -78,7 +78,7 @@ export const DEFAULT_PROVIDER: ProviderConfig = {
 /**
  * A completion endpoint that holds its own credential.
  *
- * The hosted assistant: TA CODE's Edge Function owns the Gemini key, and what
+ * The hosted assistant: ElvoCode's Edge Function owns the Gemini key, and what
  * the browser sends is its Supabase session — proof of who is asking, not
  * permission to spend. Shaped as data rather than a second transport because
  * the request on the wire is the same OpenAI chat-completions call, so

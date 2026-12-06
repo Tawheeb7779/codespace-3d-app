@@ -3,7 +3,7 @@ import type { TerminalSession } from '@/stores/terminalStore';
 import type { AgentActivity } from '@/lib/ai/agent';
 
 /**
- * One timeline over everything TA CODE already observes.
+ * One timeline over everything ElvoCode already observes.
  *
  * Nothing here collects anything new. The console buffer, the bundler's
  * diagnostics, each terminal's scrollback and the agent's activity log all
@@ -31,7 +31,7 @@ export type EventSource =
   | 'preview'
   /** The in-browser bundler. */
   | 'build'
-  /** TA CODE itself. */
+  /** ElvoCode itself. */
   | 'ide'
   /** A terminal, of whichever environment. */
   | 'terminal'
@@ -275,7 +275,7 @@ export function mergeTimeline(...groups: TimelineEvent[][]): TimelineEvent[] {
 export const SOURCE_LABEL: Record<EventSource, string> = {
   preview: 'Preview runtime',
   build: 'Build',
-  ide: 'TA CODE',
+  ide: 'ElvoCode',
   terminal: 'Terminals',
   agent: 'AI agent',
   deploy: 'Deployments',

@@ -349,7 +349,7 @@ export default function SettingsPage() {
           )}
 
           {shown === 'sourceControl' && (
-            <Group title="Source control" description="Defaults for TA CODE's version control and pushes to GitHub.">
+            <Group title="Source control" description="Defaults for ElvoCode's version control and pushes to GitHub.">
               <Input
                 label="Default branch for new repositories"
                 value={git.defaultBranch}

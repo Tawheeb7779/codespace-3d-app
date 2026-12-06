@@ -1,5 +1,5 @@
 /**
- * The wire protocol between TA CODE and the container gateway.
+ * The wire protocol between ElvoCode and the container gateway.
  *
  * One definition, imported by both sides — the browser client from `src/`, the
  * gateway from its own package — because a protocol described twice is a
@@ -137,7 +137,7 @@ export interface HelloFrame {
    * to it, and it has no project id to check.
    */
   projectId: string;
-  /** Which of TA CODE's two workspace concepts this is. Defaults to `project`. */
+  /** Which of ElvoCode's two workspace concepts this is. Defaults to `project`. */
   kind?: 'project' | 'linux';
   /** Resume an existing session instead of starting a shell. */
   sessionId?: string;

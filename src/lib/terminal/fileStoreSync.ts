@@ -7,7 +7,7 @@ import type { ContainerTerminal } from '@/lib/terminal/containerClient';
 /**
  * The sync engine, wired to the store the editor actually edits.
  *
- * `workspaceSync.ts` is deliberately ignorant of Zustand and of TA CODE's
+ * `workspaceSync.ts` is deliberately ignorant of Zustand and of ElvoCode's
  * stores so it can be tested against the real gateway without a browser. This
  * is the adapter that gives it the project: it watches the file store for
  * changes, hands container-originated changes back through the store's own
@@ -23,7 +23,7 @@ import type { ContainerTerminal } from '@/lib/terminal/containerClient';
  * exactly the input those guards exist for.
  *
  * **Every read and every write is gated on the project still being open.** That
- * is the boundary between TA CODE's two terminal concepts, and it lives here
+ * is the boundary between ElvoCode's two terminal concepts, and it lives here
  * because this is the only place that can enforce it. The gateway gives a
  * container exactly one bind mount and will not hand it another project's
  * workspace — but the browser reads a store that is *replaced wholesale* when

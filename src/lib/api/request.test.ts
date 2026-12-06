@@ -26,7 +26,7 @@ import { useApiStore } from '@/stores/apiStore';
  * in a URL, in the history, or in a screenshot of a working call is a token
  * that has escaped.
  *
- * And it must not persist a secret at all. TA CODE's own scanner flags a
+ * And it must not persist a secret at all. ElvoCode's own scanner flags a
  * credential in `localStorage` as a high-severity finding in a user's project;
  * doing it here would be worth nothing.
  */
@@ -300,7 +300,7 @@ describe('what survives a reload', () => {
   });
 
   /**
-   * The rule TA CODE's own scanner enforces on a user's code, applied here: a
+   * The rule ElvoCode's own scanner enforces on a user's code, applied here: a
    * token in browser storage is readable by anything running on the page.
    */
   it('never writes a secret value to storage', () => {

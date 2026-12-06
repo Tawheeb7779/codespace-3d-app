@@ -13,7 +13,7 @@
  * - **CPU profiling** needs the browser's own profiler, which a page cannot
  *   start on itself. There is no API for it, so there is no CPU flame graph.
  * - **Memory** is `performance.memory`, a non-standard Chromium extension. It
- *   is absent in Firefox and Safari, and it reports the whole tab — TA CODE,
+ *   is absent in Firefox and Safari, and it reports the whole tab — ElvoCode,
  *   Monaco, esbuild and the preview together — not the user's application.
  * - **Rendering** metrics for the preview would have to come from inside the
  *   sandboxed frame, which has no same-origin access and therefore cannot be
@@ -90,14 +90,14 @@ export function memoryReading(): Measurement {
     unit: 'bytes',
     availability: { available: true },
     note:
-      'The whole tab — TA CODE, Monaco, esbuild and the preview together — not your application alone. The preview runs in a separate frame this cannot measure.',
+      'The whole tab — ElvoCode, Monaco, esbuild and the preview together — not your application alone. The preview runs in a separate frame this cannot measure.',
   };
 }
 
 /**
  * How long this tab took to become usable.
  *
- * Navigation timing is standard and real. It measures TA CODE starting, which
+ * Navigation timing is standard and real. It measures ElvoCode starting, which
  * is worth knowing and is *not* the user's application starting — said in the
  * note, because the two are easy to confuse in a panel about a project.
  */
@@ -124,7 +124,7 @@ export function startupReading(): Measurement {
     value: Math.round(navigation.domContentLoadedEventEnd),
     unit: 'ms',
     availability: { available: true },
-    note: 'How long TA CODE took to become interactive, not how long your application takes.',
+    note: 'How long ElvoCode took to become interactive, not how long your application takes.',
   };
 }
 

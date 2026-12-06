@@ -1,7 +1,7 @@
 import { GEMINI_BASE_URL, type ProviderKind } from '@/lib/ai/provider';
 
 /**
- * Which providers TA CODE can talk to, as data.
+ * Which providers ElvoCode can talk to, as data.
  *
  * The transport already existed and is not duplicated here: `provider.ts` has
  * one OpenAI-compatible caller and one Anthropic caller, and every record below

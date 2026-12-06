@@ -381,7 +381,9 @@ describe('a first hosted Gemini request', () => {
   });
 
   it('produces visible assistant text from accumulated deltas', async () => {
-    const frames = [chunk({ content: 'TA ' }), chunk({ content: 'CODE ' }), chunk({ content: 'AI OK' }), DONE];
+    // Split across three deltas on purpose: what is under test is that the
+    // panel is handed the accumulated text, not each fragment on its own.
+    const frames = [chunk({ content: 'Elvo' }), chunk({ content: 'Code ' }), chunk({ content: 'AI OK' }), DONE];
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -404,16 +406,16 @@ describe('a first hosted Gemini request', () => {
       GEMINI,
       '',
       'system',
-      [{ role: 'user', content: 'Reply with exactly: TA CODE AI OK' }],
+      [{ role: 'user', content: 'Reply with exactly: ElvoCode AI OK' }],
       [],
       new AbortController().signal,
       { url: 'https://project.supabase.co/functions/v1/ai-proxy', headers: { authorization: 'Bearer t' } },
       { onText: (text) => seen.push(text) },
     );
 
-    expect(result.text).toBe('TA CODE AI OK');
+    expect(result.text).toBe('ElvoCode AI OK');
     // Cumulative, so the last value the panel was given is the whole answer.
-    expect(seen[seen.length - 1]).toBe('TA CODE AI OK');
+    expect(seen[seen.length - 1]).toBe('ElvoCode AI OK');
     expect(seen.length).toBeGreaterThan(1);
   });
 

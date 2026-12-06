@@ -2,7 +2,7 @@
  * Environments, and the variables each one needs.
  *
  * **This deliberately does not store secret values.** A browser has nowhere to
- * put a production credential that a browser cannot also read, and TA CODE's
+ * put a production credential that a browser cannot also read, and ElvoCode's
  * own scanner flags exactly that pattern in a user's code. So what is managed
  * here is the part that can be managed honestly: which variables each
  * environment requires, which are secret, where the code refers to them, and

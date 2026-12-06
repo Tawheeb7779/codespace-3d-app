@@ -22,7 +22,7 @@ import { useExtensionStore } from '@/stores/extensionStore';
  * or secrets is refused *by name*, never installed with that capability quietly
  * dropped. An extension that expected it and silently did not get it fails in
  * ways nobody can explain — and an extension host that could reach those things
- * would make every other boundary in TA CODE decorative.
+ * would make every other boundary in ElvoCode decorative.
  */
 
 const manifest = (over: Record<string, unknown> = {}) => ({

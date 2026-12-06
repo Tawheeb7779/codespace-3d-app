@@ -573,7 +573,7 @@ export const TOOLS: ToolDefinition[] = [
      * their failure as a project problem.
      */
     description:
-      'Run a command in the Project Terminal — TA CODE\'s in-browser shell over this project\'s ' +
+      'Run a command in the Project Terminal — ElvoCode\'s in-browser shell over this project\'s ' +
       'files (for example "build", "git status", "npm ls"). Returns the real output. This is NOT ' +
       'the Linux Terminal and NOT a container shell: it has no host, no network and no processes. ' +
       'To run the project\'s real tests, lint, typecheck or build in its Linux container, use ' +

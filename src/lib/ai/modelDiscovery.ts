@@ -225,7 +225,7 @@ export function normalizeModelList(provider: ProviderRecord, payload: unknown): 
   const list = Array.isArray(payload) ? payload : Array.isArray(body?.data) ? body.data : null;
   if (!list) {
     throw new ProviderError(
-      `${provider.label} answered its model list in a shape TA CODE could not read.`,
+      `${provider.label} answered its model list in a shape ElvoCode could not read.`,
       'malformed',
     );
   }

@@ -115,7 +115,7 @@ function ChangeRow({
 }
 
 /**
- * The in-browser repository: TA CODE's own implementation of git's model over
+ * The in-browser repository: ElvoCode's own implementation of git's model over
  * the virtual filesystem, and the default everywhere.
  *
  * It is not a mock. Commits, trees, branches, merges and diffs are real and are
@@ -192,7 +192,7 @@ function BrowserGitPanel() {
         <EmptyState
           icon={<GitBranch className="h-4 w-4" />}
           title="No repository yet"
-          description="TA CODE keeps commits, branches and diffs with this project, entirely in your browser."
+          description="ElvoCode keeps commits, branches and diffs with this project, entirely in your browser."
           action={
             <Button
               size="sm"
@@ -809,7 +809,7 @@ function BrowserGitPanel() {
  * Source control, over whichever repository the person means.
  *
  * Two repositories genuinely exist when a container gateway is configured, and
- * they are not the same thing: the browser's is TA CODE's own version control
+ * they are not the same thing: the browser's is ElvoCode's own version control
  * over the virtual filesystem, and the container's is `git` itself over the
  * synchronised working tree. Showing one and labelling it "git" would be a
  * claim about the other, so the panel names which is which and switches

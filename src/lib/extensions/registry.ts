@@ -16,7 +16,7 @@
  * and is granted nothing else. The set below is deliberately small and contains
  * no capability that would let an extension reach the container, the gateway,
  * the network, or another project — because an extension host that can do those
- * things is a way around every boundary TA CODE has, and adding one later
+ * things is a way around every boundary ElvoCode has, and adding one later
  * should require deciding to, not merely forgetting not to.
  */
 
@@ -59,7 +59,7 @@ export const ALL_CAPABILITIES: readonly Capability[] = [
  * Things an extension can never ask for.
  *
  * Named so the refusal is explicit rather than implied by absence. Each is a
- * boundary elsewhere in TA CODE — the container, the gateway, the network, the
+ * boundary elsewhere in ElvoCode — the container, the gateway, the network, the
  * secrets model — and an extension that could cross one would make that
  * boundary decorative.
  */
@@ -84,7 +84,7 @@ export interface ExtensionManifest {
   author: string;
   category: ExtensionCategory;
   capabilities: Capability[];
-  /** The TA CODE version range this declares support for. */
+  /** The ElvoCode version range this declares support for. */
   engine: string;
   /** Settings the extension exposes, with their defaults. */
   settings?: Array<{
@@ -202,7 +202,7 @@ export function validateManifest(raw: unknown): {
   if (!satisfiesEngine(engine)) {
     problems.push({
       kind: 'incompatible',
-      message: `This extension declares support for TA CODE ${engine}; this is ${ENGINE_VERSION}.`,
+      message: `This extension declares support for ElvoCode ${engine}; this is ${ENGINE_VERSION}.`,
     });
   }
 

@@ -8,10 +8,10 @@ import { functionUrl, isSupabaseConfigured, supabase } from '@/lib/supabase';
  * reason, and which one is active is a deployment property rather than a
  * behavioural one:
  *
- *   `hosted` — the request goes to TA CODE's `ai-proxy` Edge Function, which
+ *   `hosted` — the request goes to ElvoCode's `ai-proxy` Edge Function, which
  *              holds the deployment's Gemini key and checks the caller's
  *              session before spending it. Nothing secret is in the browser
- *              and nobody is asked for a key. This is what a deployed TA CODE
+ *              and nobody is asked for a key. This is what a deployed ElvoCode
  *              runs.
  *
  *   `byok`   — Local Development Mode, where there is no server to mediate and

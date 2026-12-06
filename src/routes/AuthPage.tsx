@@ -125,7 +125,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
           </Link>
 
           <h1 className="text-xl font-semibold text-ink">
-            {isSignup ? 'Create your account' : 'Sign in to TA CODE'}
+            {isSignup ? 'Create your account' : 'Sign in to ElvoCode'}
           </h1>
           <p className="mt-1.5 text-base text-ink-muted">
             {isSignup
@@ -244,7 +244,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
           )}
 
           <p className="mt-8 text-center text-base text-ink-muted">
-            {isSignup ? 'Already have an account?' : 'New to TA CODE?'}{' '}
+            {isSignup ? 'Already have an account?' : 'New to ElvoCode?'}{' '}
             <Link
               to={isSignup ? '/signin' : '/signup'}
               className="font-medium text-accent hover:underline"

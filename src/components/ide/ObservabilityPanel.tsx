@@ -26,7 +26,7 @@ import {
 import { cx, formatClock } from '@/lib/utils';
 
 /**
- * One account of what has happened, from the things TA CODE already observes.
+ * One account of what has happened, from the things ElvoCode already observes.
  *
  * Nothing new is collected. The preview's console, the bundler's diagnostics,
  * each terminal's output and the agent's tool calls are merged into one ordered

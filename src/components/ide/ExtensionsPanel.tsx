@@ -154,7 +154,7 @@ export function ExtensionsPanel() {
                   <p className="text-sm text-ink-faint">
                     <span>
                       {entry.manifest.author} · installed {formatTimeAgo(entry.installedAt)} · needs
-                      TA CODE {entry.manifest.engine}
+                      ElvoCode {entry.manifest.engine}
                     </span>
                   </p>
                 </div>
@@ -247,11 +247,11 @@ export function ExtensionsPanel() {
               An extension cannot be granted {FORBIDDEN_CAPABILITIES.join(', ')}. A manifest asking
               for one is refused rather than installed with it dropped, because an extension host
               that could reach a terminal, the container or the network would make every other
-              boundary in TA CODE decorative.
+              boundary in ElvoCode decorative.
             </span>
           </p>
           <p className="mt-1 text-sm text-ink-faint">
-            <span>This is TA CODE {ENGINE_VERSION}. Extensions declare the range they support.</span>
+            <span>This is ElvoCode {ENGINE_VERSION}. Extensions declare the range they support.</span>
           </p>
         </section>
       </div>

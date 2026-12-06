@@ -198,7 +198,7 @@ describe('startup', () => {
   it('says which thing it timed', () => {
     vi.stubGlobal('performance', { getEntriesByType: () => [{ domContentLoadedEventEnd: 1 }] });
 
-    expect(startupReading().note).toMatch(/TA CODE|not how long your application/i);
+    expect(startupReading().note).toMatch(/ElvoCode|not how long your application/i);
   });
 
   it('reports unavailable rather than zero when there is no timing', () => {

@@ -66,7 +66,7 @@ describe('a deployment that provides the assistant', () => {
     chooseProvider('gemini');
 
     // The note is a <p> wrapping a <span>, so both match; one is enough.
-    expect(screen.getAllByText(/Provided by TA CODE/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Provided by ElvoCode/i).length).toBeGreaterThan(0);
   });
 
   it('still lets the model be chosen', () => {
@@ -122,6 +122,6 @@ describe('Local Development Mode', () => {
     chooseProvider('gemini');
 
     expect(screen.getAllByText(/Local Development Mode has no server/i).length).toBeGreaterThan(0);
-    expect(screen.queryAllByText(/Provided by TA CODE/i)).toHaveLength(0);
+    expect(screen.queryAllByText(/Provided by ElvoCode/i)).toHaveLength(0);
   });
 });

@@ -18,7 +18,7 @@ import {
  * Requests, headers and variable *names* are saved, because losing a collection
  * on reload would make this useless. Values marked secret are held in memory
  * only: writing an API token to `localStorage` puts it where anything running
- * on the page can read it, and TA CODE's own security scanner flags exactly
+ * on the page can read it, and ElvoCode's own security scanner flags exactly
  * that in a user's code. Doing it here while flagging it there would be worth
  * nothing.
  *

@@ -23,7 +23,7 @@ import { cx, formatTimeAgo } from '@/lib/utils';
  * rather than hidden, because a profiler that shows six panels and quietly
  * omits CPU reads as though CPU were fine.
  *
- * Three of those gaps come from decisions elsewhere in TA CODE that are worth
+ * Three of those gaps come from decisions elsewhere in ElvoCode that are worth
  * keeping: the preview is sandboxed without same-origin access, so its
  * rendering and network activity cannot be instrumented from here. The
  * isolation is the point, and the profiler says so rather than pretending the

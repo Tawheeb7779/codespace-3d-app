@@ -5,7 +5,7 @@ import { attachWorkspaceSync, detachWorkspaceSync } from '@/lib/terminal/fileSto
 /**
  * The boundary between one project's container and another project's files.
  *
- * TA CODE has two terminal concepts and they must not blur into each other.
+ * ElvoCode has two terminal concepts and they must not blur into each other.
  * The Project Terminal belongs to the open project. The Linux container
  * terminal is a real workspace, and the gateway gives it exactly one bind mount
  * — the container for `(user, project)`. Nothing else about the user's account

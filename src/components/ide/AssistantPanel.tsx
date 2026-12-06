@@ -47,7 +47,7 @@ const ERROR_ADVICE: Record<ProviderErrorKind, string> = {
   server: 'The provider is having trouble. Retrying usually works.',
   timeout: 'The provider did not answer in time. Try again.',
   network: 'Could not reach the provider. Check the base URL and your network.',
-  malformed: 'The provider sent a response TA CODE could not read.',
+  malformed: 'The provider sent a response ElvoCode could not read.',
   request: 'The provider refused the request.',
 };
 
@@ -135,8 +135,8 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
       title="Connect a model provider"
       description={
         hostedAiAvailable()
-          ? 'Gemini is provided by TA CODE and needs no key. Anthropic and OpenAI-compatible endpoints use your own.'
-          : 'TA CODE does not ship an API key. Bring your own, or point at a proxy you control.'
+          ? 'Gemini is provided by ElvoCode and needs no key. Anthropic and OpenAI-compatible endpoints use your own.'
+          : 'ElvoCode does not ship an API key. Bring your own, or point at a proxy you control.'
       }
       footer={
         <>
@@ -248,7 +248,7 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
         {provider.kind === 'gemini' && geminiHosted && (
           <p className="rounded border border-line bg-surface-sunken p-2.5 text-sm text-ink-muted">
             <span>
-              Provided by TA CODE. Requests go to this deployment's assistant, which is signed in as
+              Provided by ElvoCode. Requests go to this deployment's assistant, which is signed in as
               you and holds the Google credential server-side — nothing to enter, and no key of
               yours in this browser. Fair-use limits apply per account.
             </span>
