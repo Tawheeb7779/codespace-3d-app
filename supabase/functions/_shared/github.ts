@@ -12,7 +12,7 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { HttpError } from './http.ts';
 
-export { CORS_HEADERS, HttpError, envInt, fail, json } from './http.ts';
+export { CORS_HEADERS, HttpError, envInt, fail, json, withCors } from './http.ts';
 
 export const GITHUB_API = 'https://api.github.com';
 

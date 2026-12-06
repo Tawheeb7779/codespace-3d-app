@@ -44,6 +44,7 @@ import {
   fail,
   fetchWithin,
   json,
+  withCors,
 } from '../_shared/http.ts';
 import { countRows, insertRow, verifyUser } from '../_shared/rest.ts';
 
@@ -313,7 +314,18 @@ async function upstreamFailure(response: Response): Promise<Response> {
   return fail(502, 'The assistant is unavailable right now. Try again shortly.');
 }
 
+/**
+ * The CORS answer is attached here, at the one place every reply passes
+ * through, so no branch below — and no future branch — can be the one that
+ * omits it. A preflight blocked by a missing origin header never reaches the
+ * browser as a status; it reaches it as a failed fetch, which is why this
+ * belongs at the boundary rather than at each return.
+ */
 export async function handler(request: Request): Promise<Response> {
+  return withCors(await route(request), request);
+}
+
+async function route(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== 'POST') return fail(405, 'Use POST.');
 

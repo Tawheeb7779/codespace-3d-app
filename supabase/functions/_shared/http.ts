@@ -7,18 +7,81 @@
  */
 
 /**
- * `FORGE_APP_ORIGIN` when set, so a browser refuses a response meant for
- * another site. `*` is the fallback rather than the intent: these functions
- * authenticate by an `Authorization` header and never by a cookie, so a
- * cross-origin page cannot make an authenticated call with ambient
- * credentials. `access-control-allow-credentials` is deliberately absent.
+ * The origins these functions answer, independent of any environment variable.
+ *
+ * This list is in code on purpose. It used to be `FORGE_APP_ORIGIN ?? '*'`, a
+ * single value that something had to keep correct — and when it drifted to a
+ * stale Vercel preview URL, every browser call from the real site was blocked
+ * by CORS. The app reported that as "Could not reach the provider", because a
+ * blocked preflight reaches `fetch` as a network failure and not as a response.
+ * One wrong secret took the whole assistant down and named the wrong cause.
+ *
+ * So production is no longer configurable: a secret can now only *add* an
+ * origin, never remove one. `*` is gone with it — these functions authenticate
+ * by an `Authorization` header rather than a cookie, so a wildcard was never a
+ * credentials risk, but it also hid which origins were actually meant to work.
  */
+const PRODUCTION_ORIGINS = ['https://www.elvocode.com', 'https://elvocode.com'];
+
+/**
+ * Production, plus whatever `FORGE_APP_ORIGIN` adds — a comma-separated list,
+ * for preview deployments and local development. Added, never substituted.
+ */
+function allowedOrigins(): string[] {
+  const extra = (Deno.env.get('FORGE_APP_ORIGIN') ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  return [...PRODUCTION_ORIGINS, ...extra];
+}
+
+/** The static half of the CORS answer — everything except the origin. */
 export const CORS_HEADERS: Record<string, string> = {
-  'access-control-allow-origin': Deno.env.get('FORGE_APP_ORIGIN') ?? '*',
   'access-control-allow-headers': 'authorization, content-type, apikey',
   'access-control-allow-methods': 'POST, OPTIONS',
   'access-control-max-age': '600',
 };
+
+/**
+ * The CORS headers for one request.
+ *
+ * The origin is echoed back only when it is on the list, which is what makes
+ * a list of several possible at all — `access-control-allow-origin` takes one
+ * value, never a set. A caller with no `Origin` (curl, a server, a health
+ * check) gets no origin header: it is a browser-only control, and omitting it
+ * is correct rather than permissive.
+ *
+ * `vary: origin` is not optional here. The response now differs by origin, and
+ * any cache in between that does not know it would serve one site's answer to
+ * another and reintroduce exactly the failure this replaces.
+ */
+export function corsHeadersFor(request: Request): Record<string, string> {
+  const origin = request.headers.get('origin');
+  const headers: Record<string, string> = { ...CORS_HEADERS, vary: 'origin' };
+  if (origin && allowedOrigins().includes(origin)) {
+    headers['access-control-allow-origin'] = origin;
+  }
+  return headers;
+}
+
+/**
+ * The same response, carrying the CORS headers for this request.
+ *
+ * Applied once at each function's entry point rather than at its twenty-odd
+ * return statements, so no error path can be the one that forgets. The body is
+ * passed through untouched, so a streamed reply stays streamed.
+ */
+export function withCors(response: Response, request: Request): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(corsHeadersFor(request))) {
+    headers.set(name, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {

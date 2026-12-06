@@ -23,6 +23,7 @@ import {
   json,
   requireUser,
   serviceClient,
+  withCors,
 } from '../_shared/github.ts';
 
 const AUTHORIZE = 'https://github.com/login/oauth/authorize';
@@ -42,7 +43,11 @@ function randomState(): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-Deno.serve(async (request) => {
+// CORS is attached at the boundary, so every reply below — the error paths
+// included — carries the right origin for whoever called.
+Deno.serve(async (request) => withCors(await route(request), request));
+
+async function route(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== 'POST') return fail(405, 'Use POST.');
 
@@ -207,4 +212,4 @@ Deno.serve(async (request) => {
     console.error('github-oauth failure', error instanceof Error ? error.name : 'unknown');
     return fail(500, 'The GitHub sign-in failed. Try again.');
   }
-});
+}
