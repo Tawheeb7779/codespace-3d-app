@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { IconButton, IconLink } from '@/components/ui/IconButton';
 import { Input, Select } from '@/components/ui/Field';
 import { Badge, EmptyState, ErrorState, SkeletonRows } from '@/components/ui/Primitives';
+import { FirstRunGuide } from '@/components/dashboard/FirstRunGuide';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { useContextMenu } from '@/hooks/useContextMenu';
 import { Modal } from '@/components/ui/Modal';
@@ -408,6 +409,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-6">
+            <FirstRunGuide />
             {error ? (
               <ErrorState title="Could not load projects" detail={error} onRetry={() => void load()} />
             ) : loading && !projects.length ? (

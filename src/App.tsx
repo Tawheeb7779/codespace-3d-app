@@ -25,6 +25,11 @@ const DocsPage = lazy(() => import('@/routes/DocsPage'));
 const FaqPage = lazy(() => import('@/routes/FaqPage'));
 const PrivacyPage = lazy(() => import('@/routes/PrivacyPage'));
 const TermsPage = lazy(() => import('@/routes/TermsPage'));
+const ChangelogPage = lazy(() => import('@/routes/ChangelogPage'));
+const DemosPage = lazy(() => import('@/routes/DemosPage'));
+const IntegrationsPage = lazy(() => import('@/routes/IntegrationsPage'));
+const StatusPage = lazy(() => import('@/routes/StatusPage'));
+const SupportPage = lazy(() => import('@/routes/SupportPage'));
 
 function FullPageSpinner({ label }: { label: string }) {
   return (
@@ -65,6 +70,11 @@ export default function App() {
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
+          <Route path="/changelog" element={<ChangelogPage />} />
+          <Route path="/starters" element={<DemosPage />} />
+          <Route path="/integrations" element={<IntegrationsPage />} />
+          <Route path="/status" element={<StatusPage />} />
+          <Route path="/support" element={<SupportPage />} />
           <Route path="/signin" element={<AuthPage mode="signin" />} />
           <Route path="/signup" element={<AuthPage mode="signup" />} />
           <Route path="/auth/callback" element={<AuthPage mode="callback" />} />

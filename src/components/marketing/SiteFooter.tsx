@@ -33,13 +33,23 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; to: string
     links: [
       { label: 'Documentation', to: '/docs' },
       { label: 'Getting started', to: '/docs/getting-started' },
+      { label: 'Starters', to: '/starters' },
       { label: 'FAQ', to: '/faq' },
+    ],
+  },
+  {
+    heading: 'Support',
+    links: [
+      { label: 'Get help', to: '/support' },
+      { label: 'System status', to: '/status' },
+      { label: 'Integrations', to: '/integrations' },
     ],
   },
   {
     heading: 'Project',
     links: [
       { label: 'About ElvoCode', to: '/about' },
+      { label: 'Changelog', to: '/changelog' },
       { label: 'Source code', to: REPOSITORY, external: true },
     ],
   },
@@ -56,7 +66,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-line bg-surface">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_repeat(5,1fr)]">
           <div>
             <Wordmark />
             <p className="mt-3 max-w-xs text-base text-ink-muted">

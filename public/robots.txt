@@ -9,6 +9,11 @@ Allow: /$
 Allow: /about
 Allow: /docs
 Allow: /faq
+Allow: /starters
+Allow: /integrations
+Allow: /changelog
+Allow: /support
+Allow: /status
 Allow: /privacy
 Allow: /terms
 Allow: /signin

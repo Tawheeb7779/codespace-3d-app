@@ -46,6 +46,13 @@ export interface WorkspaceSettings {
   confirmOnDelete: boolean;
   /** Whether the first-run orientation has been dismissed. */
   onboarded: boolean;
+  /**
+   * Whether the dashboard's first-run guide has been dismissed. Separate from
+   * `onboarded`, which is the orientation inside a project: somebody can
+   * reach the dashboard long before they open their first workspace, and
+   * dismissing one should not silently answer for the other.
+   */
+  dashboardGuided: boolean;
 }
 
 export interface AppearanceSettings {
@@ -192,6 +199,7 @@ const DEFAULT_WORKSPACE: WorkspaceSettings = {
   restoreSession: true,
   confirmOnDelete: true,
   onboarded: false,
+  dashboardGuided: false,
 };
 
 export const useSettingsStore = create<SettingsState>()(
