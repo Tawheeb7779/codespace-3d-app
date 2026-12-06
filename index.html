@@ -11,6 +11,9 @@
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0b0d10" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The apex redirects to www with a 308, so www is the one address. Saying
+         so here stops a crawler that arrives by either from indexing both. -->
+    <link rel="canonical" href="https://www.elvocode.com/" />
     <!-- Fonts are self-hosted: no third-party request, no render-blocking
          round trip, and the app still looks right offline.
 
@@ -20,6 +23,8 @@
          load, and the two eager requests compete with the entry bundle for
          bandwidth. `font-display: swap` in fonts.css covers the swap-in. -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.elvocode.com/" />
+    <meta property="og:site_name" content="ElvoCode" />
     <meta property="og:title" content="ElvoCode" />
     <meta
       property="og:description"

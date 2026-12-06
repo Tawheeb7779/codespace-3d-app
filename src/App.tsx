@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Spinner } from '@/components/ui/Primitives';
 import LandingPage from '@/routes/LandingPage';
 import AuthPage from '@/routes/AuthPage';
+import NotFound from '@/routes/NotFound';
 
 // The IDE and dashboard pull in Monaco, xterm and the bundler; keep them out of
 // the landing page's critical path.
@@ -45,7 +46,7 @@ export default function App() {
   }, [initialize]);
 
   return (
-    <ErrorBoundary area="TA CODE">
+    <ErrorBoundary area="ElvoCode">
       <Suspense fallback={<FullPageSpinner label="Loading…" />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -88,7 +89,9 @@ export default function App() {
               is the next step, rather than bouncing an invitee to a login form
               that loses the token in the fragment. */}
           <Route path="/invite" element={<InvitePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Not a redirect to `/`: that told the person nothing and told a
+              crawler that every mistyped address was a real page. */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
       <ToastViewport />

@@ -1,0 +1,17 @@
+# ElvoCode — https://www.elvocode.com
+#
+# Everything below /dashboard, /project and /settings needs a session, so a
+# crawler reaching them gets the sign-in page. Excluding them keeps that
+# duplicate out of the index rather than relying on the crawler to notice.
+
+User-agent: *
+Allow: /$
+Allow: /signin
+Allow: /signup
+Disallow: /dashboard
+Disallow: /project/
+Disallow: /settings
+Disallow: /auth/
+Disallow: /invite
+
+Sitemap: https://www.elvocode.com/sitemap.xml
