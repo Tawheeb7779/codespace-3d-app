@@ -9,8 +9,16 @@
  *
  *   node e2e/platform.mjs
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { readProductName } from '../scripts/product-identity.mjs';
+
+/**
+ * Read, not written down: the terminal's banner names the product, and this
+ * suite asserted the old name for long enough that the assertion outlived the
+ * brand. See `scripts/product-identity.mjs`.
+ */
+const PRODUCT = readProductName(readFileSync('index.html', 'utf8'));
 
 const BASE = process.env.FORGE_E2E_BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.FORGE_E2E_ARTIFACTS ?? 'e2e/artifacts';
@@ -273,7 +281,14 @@ try {
     await page.waitForTimeout(900);
     const copied = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
     assert(copied.length > 0, 'nothing reached the clipboard');
-    assert(/TA CODE shell/.test(copied), `the transcript looks wrong: ${copied.slice(0, 80)}`);
+    // The banner names the product, so the expectation follows the product's
+    // own declaration of its name rather than a copy of it. Checking the
+    // banner at all is the point: a transcript that copied the prompt but not
+    // the session's opening line would still have length.
+    assert(
+      new RegExp(`${PRODUCT} shell`, 'i').test(copied),
+      `the transcript looks wrong: ${copied.slice(0, 80)}`,
+    );
     return `${copied.split('\n').length} lines`;
   });
 

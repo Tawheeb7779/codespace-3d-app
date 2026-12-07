@@ -14,8 +14,22 @@
  *
  *   node e2e/product.mjs
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { compareTokens, describeFaults, parseThemeTokens } from '../scripts/design-tokens.mjs';
+import { findRetiredName, readBootTheme, readProductName } from '../scripts/product-identity.mjs';
+
+/**
+ * The identity and the palette are read from what the application ships, not
+ * written down here. See `scripts/product-identity.mjs` for why.
+ */
+const INDEX_HTML = readFileSync('index.html', 'utf8');
+const PRODUCT = readProductName(INDEX_HTML);
+const BOOT_THEME = readBootTheme(INDEX_HTML);
+const DECLARED_TOKENS = parseThemeTokens(
+  readFileSync('src/index.css', 'utf8'),
+  `[data-theme='${BOOT_THEME}']`,
+);
 
 const BASE = process.env.FORGE_E2E_BASE ?? 'http://127.0.0.1:5173';
 const OUT = process.env.FORGE_E2E_ARTIFACTS ?? 'e2e/artifacts';
@@ -86,30 +100,63 @@ let secondProject = '';
 try {
   // ------------------------------------------------------------- identity
 
-  await step('1. the product introduces itself as TA CODE', async () => {
+  await step(`1. the product introduces itself as ${PRODUCT}`, async () => {
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1200);
+
     const title = await page.title();
-    assert(/TA CODE/.test(title), `the tab says: ${title}`);
+    assert(title.includes(PRODUCT), `the tab says: ${title}`);
+
+    // The wordmark splits the name across two inline spans for its two
+    // weights, so the rendered text is compared with whitespace removed.
     const header = await page.locator('header').first().innerText();
-    assert(/TA\s*CODE/.test(header), `the header says: ${header.replace(/\n/g, ' ')}`);
-    assert(!/\bForge\b/.test(await page.locator('body').innerText()), 'the old name is still on the page');
+    assert(
+      header.replace(/\s+/g, '').includes(PRODUCT.replace(/\s+/g, '')),
+      `the header says: ${header.replace(/\n/g, ' ')}`,
+    );
+
+    // The link is the home affordance, and its accessible name is what a
+    // screen reader announces the product as.
+    const home = await page.getByRole('link', { name: new RegExp(PRODUCT, 'i') }).first().count();
+    assert(home > 0, `no link is named for ${PRODUCT}`);
+
+    const retired = findRetiredName(await page.locator('body').innerText());
+    assert(!retired, `a retired name is still on the page: "${retired}"`);
     return title;
   });
 
+  /**
+   * The palette the browser paints is the palette the stylesheet declares.
+   *
+   * Every `--c-*` token in the shipped theme is read from `src/index.css` and
+   * compared against `getComputedStyle`. No colour is written down here: the
+   * previous version of this step stated three RGB triples, which meant it
+   * failed when the brand changed and carried no information once the triples
+   * were updated to match. What it is for — catching a token that is shadowed,
+   * misspelled or dropped by the build — needs the stylesheet as the
+   * expectation, not a copy of it.
+   *
+   * `scripts/design-tokens.test.ts` proves the comparison fails when a token
+   * moves on one side only; without that, a comparison that always passes
+   * would look exactly like this one.
+   */
   await step('2. the palette the browser renders is the palette in the stylesheet', async () => {
-    const tokens = await page.evaluate(() => {
-      const read = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return {
-        canvas: read('--c-canvas'),
-        accent: read('--c-accent'),
-        ink: read('--c-ink'),
-      };
-    });
-    assert(tokens.canvas === '11 13 16', `canvas is ${tokens.canvas}`);
-    assert(tokens.accent === '56 176 214', `accent is ${tokens.accent}`);
-    assert(tokens.ink === '227 231 237', `ink is ${tokens.ink}`);
-    return `accent rgb(${tokens.accent})`;
+    assert(DECLARED_TOKENS.size > 0, `src/index.css declares no tokens for ${BOOT_THEME}`);
+
+    const names = [...DECLARED_TOKENS.keys()];
+    const rendered = await page.evaluate((tokenNames) => {
+      const style = getComputedStyle(document.documentElement);
+      return Object.fromEntries(
+        tokenNames.map((name) => [name, style.getPropertyValue(name)]),
+      );
+    }, names);
+
+    const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? '');
+    assert(theme === BOOT_THEME, `the document booted in theme "${theme}", not ${BOOT_THEME}`);
+
+    const faults = compareTokens(DECLARED_TOKENS, rendered);
+    assert(faults.length === 0, describeFaults(faults));
+    return `${names.length} tokens match ${BOOT_THEME}`;
   });
 
   // ------------------------------------------------------- sign in, project
