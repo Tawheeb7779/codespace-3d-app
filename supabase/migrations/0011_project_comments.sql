@@ -273,6 +273,24 @@ create trigger project_comments_guard_identity
 -- ---------------------------------------------------------------------------
 grant select, insert, update, delete on public.project_comments to authenticated;
 
+-- And taken away from the signed-out role, which is the half this file was
+-- missing.
+--
+-- Supabase grants new tables in `public` to `anon` by default, so a table that
+-- says nothing about it is reachable by a visitor with no account. Every other
+-- table here revokes it — 0001 for the original nine, then 0002, 0003, 0004,
+-- 0006, 0008 and 0009 each for their own — and this one did not, which made
+-- `project_comments` the only table in the schema an anonymous request could
+-- address.
+--
+-- Nothing was exposed by it: the policies are `to authenticated`, so a
+-- signed-out read returned an empty list and a signed-out write matched no
+-- rows. Measured against the hosted database rather than assumed. But it is
+-- the layer underneath the policies, every sibling table has it, and without
+-- it a single policy written `to public` by mistake would be the whole
+-- difference between a bug and a breach.
+revoke all on public.project_comments from anon;
+
 -- ---------------------------------------------------------------------------
 -- Realtime
 --

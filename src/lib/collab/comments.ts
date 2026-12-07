@@ -69,7 +69,7 @@ interface Row {
   mentions: string[] | null;
   resolved_at: string | null;
   created_at: string;
-  profiles?: { display_name?: string | null; email?: string | null } | null;
+  profiles?: { display_name?: string | null } | null;
 }
 
 function toComment(row: Row): Comment {
@@ -88,9 +88,7 @@ function toComment(row: Row): Comment {
      * person "deleted" would be a claim about an account that is still there.
      */
     authorName:
-      row.profiles?.display_name ||
-      row.profiles?.email ||
-      (row.author_id ? 'Someone' : 'Deleted account'),
+      row.profiles?.display_name || (row.author_id ? 'Someone' : 'Deleted account'),
     path: row.path ?? '',
     line: row.line,
     body: row.body,
@@ -100,7 +98,29 @@ function toComment(row: Row): Comment {
   };
 }
 
-const SELECT = 'id, project_id, parent_id, author_id, path, line, body, mentions, resolved_at, created_at, profiles:author_id (display_name, email)';
+/**
+ * The columns a comment is read with.
+ *
+ * **Not `profiles.email`.** The hosted database has no such column: it was
+ * declared in `0001_init.sql`, but `create table if not exists` cannot add a
+ * column to a table that already exists, so a `profiles` created before the
+ * column was written never received it. Asking for it made every read of this
+ * table fail with `42703 column profiles_1.email does not exist`, which is a
+ * feature that does not work rather than a cosmetic problem.
+ *
+ * Nothing is lost by dropping it. `display_name` is `not null default
+ * 'Developer'`, so the email was only ever a fallback for a value that cannot
+ * be absent, and a comment whose author has gone is labelled from
+ * `author_id`, not from either of them.
+ *
+ * `profiles:author_id` names the foreign key rather than the table on
+ * purpose. There are two keys from here to `profiles` — the author and whoever
+ * resolved the thread — and an unqualified `profiles(...)` is rejected by
+ * PostgREST as ambiguous. Verified against the hosted database, which answers
+ * that form with PGRST201 and names both relationships.
+ */
+const SELECT =
+  'id, project_id, parent_id, author_id, path, line, body, mentions, resolved_at, created_at, profiles:author_id (display_name)';
 
 /** Newest threads first, capped: a panel is not an archive. */
 const MAX_COMMENTS = 500;
