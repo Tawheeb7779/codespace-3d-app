@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/Primitives';
 import { useAuthStore } from '@/stores/authStore';
 import { isSupabaseConfigured, supabaseConfigDetail } from '@/lib/supabase';
+import { useDocumentMeta } from '@/components/marketing/Page';
 import { Wordmark } from '@/components/ui/Wordmark';
 
 interface AuthPageProps {
@@ -23,7 +24,37 @@ function GoogleMark() {
   );
 }
 
+/**
+ * Title, description and canonical for each mode.
+ *
+ * Without these, /signin and /signup served the home page's title and its
+ * canonical — so two of the three addresses a crawler is actually invited to
+ * index declared themselves copies of a third. The callback is a transient
+ * landing in the middle of an OAuth round trip and has nothing to index, so
+ * it says so.
+ */
+const META: Record<AuthPageProps['mode'], { title: string; description: string; path: string }> = {
+  signin: {
+    title: 'Sign in',
+    description: 'Sign in to ElvoCode to open your projects in the browser-based editor.',
+    path: '/signin',
+  },
+  signup: {
+    title: 'Create an account',
+    description:
+      'Create an ElvoCode account and start a project in the browser — an editor, a bundler, a shell and a live preview, with nothing to install.',
+    path: '/signup',
+  },
+  callback: {
+    title: 'Signing you in',
+    description: 'Completing sign-in.',
+    path: '/auth/callback',
+  },
+};
+
 export default function AuthPage({ mode }: AuthPageProps) {
+  const meta = META[mode];
+  useDocumentMeta(meta.title, meta.description, meta.path);
   const navigate = useNavigate();
   const location = useLocation();
   const { status, error, busy, signIn, signUp, signInWithOAuth, signInLocally, clearError } =

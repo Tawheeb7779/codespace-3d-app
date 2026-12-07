@@ -94,7 +94,7 @@ export default function DemosPage() {
 
         <p className="mt-8 text-base text-ink-muted">
           You can also import an existing project as a ZIP, or connect a GitHub repository — see{' '}
-          <Link to="/integrations#github" className="text-accent underline-offset-2 hover:underline">
+          <Link to="/integrations#github" className="tap-target text-accent underline-offset-2 hover:underline">
             integrations
           </Link>
           .

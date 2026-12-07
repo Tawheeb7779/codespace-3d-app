@@ -125,3 +125,42 @@ describe('every internal link in the footer resolves', () => {
     expect(sources.some((source) => covers(source, path))).toBe(true);
   });
 });
+
+/**
+ * A text link needs a hit area a finger can land on.
+ *
+ * `.tap-target` grows one to 32px on a coarse pointer with a pseudo-element,
+ * which is why measuring the element itself in a browser under-reports it —
+ * and why this is checked in the source instead. Twelve links added with the
+ * public pages were missing it, measuring 16 to 20 pixels tall on a 360px
+ * phone, under the 24px pointer-target minimum the IDE panes are already held
+ * to.
+ */
+describe('every text link on the public pages can be tapped', () => {
+  const FILES = [
+    'src/routes/LandingPage.tsx',
+    'src/routes/AboutPage.tsx',
+    'src/routes/DocsPage.tsx',
+    'src/routes/FaqPage.tsx',
+    'src/routes/SupportPage.tsx',
+    'src/routes/ChangelogPage.tsx',
+    'src/routes/IntegrationsPage.tsx',
+    'src/routes/DemosPage.tsx',
+    'src/routes/NotFound.tsx',
+    'src/components/marketing/SiteFooter.tsx',
+    'src/components/marketing/SiteHeader.tsx',
+  ];
+
+  it.each(FILES)('%s', (file) => {
+    const source = readFileSync(file, 'utf8');
+    const offenders: string[] = [];
+    // Only text links. A Link wrapping a <Button> takes its size from the
+    // button, which has its own floor.
+    for (const match of source.matchAll(/<(?:a|Link)\b[^>]*className="([^"]*)"[^>]*>/gs)) {
+      const classes = match[1];
+      const isTextLink = /\btext-|underline/.test(classes);
+      if (isTextLink && !classes.includes('tap-target')) offenders.push(classes.slice(0, 60));
+    }
+    expect(offenders).toEqual([]);
+  });
+});

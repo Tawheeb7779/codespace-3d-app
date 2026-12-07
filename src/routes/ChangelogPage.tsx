@@ -73,7 +73,7 @@ export default function ChangelogPage() {
                           href={`${REPOSITORY}/commit/${sha}`}
                           target="_blank"
                           rel="noreferrer noopener"
-                          className="font-mono text-sm text-ink-faint underline-offset-2 hover:text-accent hover:underline"
+                          className="tap-target font-mono text-sm text-ink-faint underline-offset-2 hover:text-accent hover:underline"
                         >
                           {sha}
                         </a>
@@ -92,7 +92,7 @@ export default function ChangelogPage() {
             href={`${REPOSITORY}/commits/claude/forge-ide-build-ik8j7k`}
             target="_blank"
             rel="noreferrer noopener"
-            className="text-accent underline-offset-2 hover:underline"
+            className="tap-target text-accent underline-offset-2 hover:underline"
           >
             The full history is public
           </a>

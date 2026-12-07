@@ -17,23 +17,40 @@ const SITE = 'https://www.elvocode.com';
  * `/` leaves the privacy title and canonical in place, and the canonical is
  * the one that would tell a crawler the home page is a duplicate.
  */
-function useDocumentMeta(title: string, description: string, path: string) {
+export function useDocumentMeta(title: string, description: string, path: string) {
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = `${title} — ElvoCode`;
+    const full = `${title} — ElvoCode`;
+    document.title = full;
 
-    const descriptionMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    const previousDescription = descriptionMeta?.content ?? null;
-    if (descriptionMeta) descriptionMeta.content = description;
+    /**
+     * Each tag, with the value to restore when the page unmounts.
+     *
+     * The share tags move with the route for the same reason the title does:
+     * a link to /privacy that previews as the home page's headline is a link
+     * nobody can tell apart from any other.
+     */
+    const tags: Array<[Element | null, 'content' | 'href', string]> = [
+      [document.querySelector('meta[name="description"]'), 'content', description],
+      [document.querySelector('link[rel="canonical"]'), 'href', `${SITE}${path}`],
+      [document.querySelector('meta[property="og:title"]'), 'content', full],
+      [document.querySelector('meta[property="og:description"]'), 'content', description],
+      [document.querySelector('meta[property="og:url"]'), 'content', `${SITE}${path}`],
+      [document.querySelector('meta[name="twitter:title"]'), 'content', full],
+      [document.querySelector('meta[name="twitter:description"]'), 'content', description],
+    ];
 
-    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    const previousCanonical = canonical?.href ?? null;
-    if (canonical) canonical.href = `${SITE}${path}`;
+    const previous = tags.map(([node, attr]) => node?.getAttribute(attr) ?? null);
+    for (const [node, attr, value] of tags) node?.setAttribute(attr, value);
 
     return () => {
       document.title = previousTitle;
-      if (descriptionMeta && previousDescription !== null) descriptionMeta.content = previousDescription;
-      if (canonical && previousCanonical !== null) canonical.href = previousCanonical;
+      // Restoring matters most for the canonical: left behind, it tells a
+      // crawler the home page is a duplicate of whatever was read last.
+      tags.forEach(([node, attr], index) => {
+        const before = previous[index];
+        if (node && before !== null) node.setAttribute(attr, before);
+      });
     };
   }, [title, description, path]);
 }

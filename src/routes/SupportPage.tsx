@@ -87,7 +87,7 @@ export default function SupportPage() {
           <h2 className="text-xl text-ink">Before you write</h2>
           <p className="text-base leading-relaxed text-ink-muted">
             The{' '}
-            <a href="/docs#troubleshooting" className="text-accent underline-offset-2 hover:underline">
+            <a href="/docs#troubleshooting" className="tap-target text-accent underline-offset-2 hover:underline">
               troubleshooting section
             </a>{' '}
             covers the failures with specific causes — an assistant that cannot reach its provider,
@@ -108,7 +108,7 @@ export default function SupportPage() {
               href={`${REPOSITORY}/issues/new`}
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"
+              className="tap-target inline-flex items-center gap-1.5 text-accent underline-offset-2 hover:underline"
             >
               Open an issue on GitHub
               <ExternalLink className="h-3.5 w-3.5" aria-hidden />

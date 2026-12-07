@@ -178,6 +178,10 @@ for (const height of [900, 720, 640]) {
 
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: /Command palette/i });
+  // The dialog mounts and animates in, so asking the same tick the key was
+  // pressed raced it and reported a failure the next four checks disproved.
+  // Still a real assertion: a palette that never opens fails on the timeout.
+  await palette.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
   check('palette opens from the keyboard', await palette.isVisible().catch(() => false));
 
   // Focus must land in the field, or the first keystroke goes nowhere.

@@ -78,7 +78,7 @@ export default function DocsPage() {
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
-                      className="block text-base text-ink-muted transition-colors hover:text-ink"
+                      className="tap-target block text-base text-ink-muted transition-colors hover:text-ink"
                     >
                       {section.title}
                     </a>

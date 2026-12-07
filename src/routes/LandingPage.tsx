@@ -387,13 +387,13 @@ export default function LandingPage() {
               ))}
             </dl>
             <div className="mt-8 flex flex-wrap gap-6 text-base">
-              <Link to="/faq" className="text-accent underline-offset-2 hover:underline">
+              <Link to="/faq" className="tap-target text-accent underline-offset-2 hover:underline">
                 All questions
               </Link>
-              <Link to="/docs" className="text-accent underline-offset-2 hover:underline">
+              <Link to="/docs" className="tap-target text-accent underline-offset-2 hover:underline">
                 Read the documentation
               </Link>
-              <Link to="/about" className="text-accent underline-offset-2 hover:underline">
+              <Link to="/about" className="tap-target text-accent underline-offset-2 hover:underline">
                 About ElvoCode
               </Link>
             </div>

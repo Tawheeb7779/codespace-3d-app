@@ -46,12 +46,12 @@ export function SiteHeader({ sections = [] }: { sections?: readonly HeaderSectio
 
         <div className="hidden items-center gap-6 text-base text-ink-muted md:flex">
           {sections.map((section) => (
-            <a key={section.href} href={section.href} className="transition-colors hover:text-ink">
+            <a key={section.href} href={section.href} className="tap-target transition-colors hover:text-ink">
               {section.label}
             </a>
           ))}
           {SITE_LINKS.map((link) => (
-            <Link key={link.to} to={link.to} className="transition-colors hover:text-ink">
+            <Link key={link.to} to={link.to} className="tap-target transition-colors hover:text-ink">
               {link.label}
             </Link>
           ))}

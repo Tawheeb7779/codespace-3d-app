@@ -89,7 +89,7 @@ export default function AboutPage() {
               href="https://github.com/Tawheeb7779/codespace-3d-app"
               target="_blank"
               rel="noreferrer noopener"
-              className="text-accent underline-offset-2 hover:underline"
+              className="tap-target text-accent underline-offset-2 hover:underline"
             >
               read the repository
             </a>
