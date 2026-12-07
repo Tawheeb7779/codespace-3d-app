@@ -20,8 +20,10 @@ import { workspaceDirFor } from './workspace.ts';
  *   * The directory name is a one-way hash. Given `tacode-10847e1b` there is no
  *     way to recover the `(user, project)` that produced it.
  *   * `container_workspaces` would be the record that ties an id to a user, and
- *     the gateway has never written a row to it. The table exists, it has
- *     policies, and it is empty.
+ *     the gateway has never written a row to it. Migration 0009 defines the
+ *     table and its policies; whether a deployment has applied that migration
+ *     is a separate question, and the hosted one has not. Either way there is
+ *     nothing in it to read.
  *   * The old hash *collided by construction* — that was the vulnerability. So
  *     a legacy directory does not necessarily correspond to one pair at all.
  *

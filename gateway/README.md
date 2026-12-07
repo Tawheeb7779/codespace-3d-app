@@ -170,7 +170,8 @@ Migration needs to know who owns a directory, and nothing can say:
 
 - the name is a one-way hash, so `tacode-10847e1b` cannot be reversed;
 - `container_workspaces` would be the record tying an id to a user, and the
-  gateway has never written a row to it — the table exists and is empty;
+  gateway has never written a row to it — migration 0009 defines the table,
+  the hosted deployment has not applied it, and either way it holds nothing;
 - the old hash collided by construction, so a directory does not necessarily
   correspond to one `(user, project)` pair at all.
 
