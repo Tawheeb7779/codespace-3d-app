@@ -24,6 +24,7 @@ const AboutPage = lazy(() => import('@/routes/AboutPage'));
 const DocsPage = lazy(() => import('@/routes/DocsPage'));
 const FaqPage = lazy(() => import('@/routes/FaqPage'));
 const PrivacyPage = lazy(() => import('@/routes/PrivacyPage'));
+const SecurityPage = lazy(() => import('@/routes/SecurityPage'));
 const TermsPage = lazy(() => import('@/routes/TermsPage'));
 const ChangelogPage = lazy(() => import('@/routes/ChangelogPage'));
 const DemosPage = lazy(() => import('@/routes/DemosPage'));
@@ -69,6 +70,7 @@ export default function App() {
           <Route path="/docs/:sectionId" element={<DocsPage />} />
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/security" element={<SecurityPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="/starters" element={<DemosPage />} />

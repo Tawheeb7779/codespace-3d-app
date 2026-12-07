@@ -57,6 +57,7 @@ const COLUMNS: Array<{ heading: string; links: Array<{ label: string; to: string
     heading: 'Legal',
     links: [
       { label: 'Privacy', to: '/privacy' },
+      { label: 'Security', to: '/security' },
       { label: 'Terms of service', to: '/terms' },
     ],
   },

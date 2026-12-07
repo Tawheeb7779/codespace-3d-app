@@ -6,6 +6,7 @@
     { "source": "/docs/:section", "destination": "/index.html" },
     { "source": "/faq", "destination": "/index.html" },
     { "source": "/privacy", "destination": "/index.html" },
+    { "source": "/security", "destination": "/index.html" },
     { "source": "/terms", "destination": "/index.html" },
     { "source": "/changelog", "destination": "/index.html" },
     { "source": "/starters", "destination": "/index.html" },

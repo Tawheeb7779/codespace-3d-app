@@ -15,6 +15,7 @@ Allow: /changelog
 Allow: /support
 Allow: /status
 Allow: /privacy
+Allow: /security
 Allow: /terms
 Allow: /signin
 Allow: /signup
