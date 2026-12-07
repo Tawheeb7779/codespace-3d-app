@@ -33,7 +33,16 @@ export interface Comment {
   id: string;
   projectId: string;
   parentId: string | null;
-  authorId: string;
+  /**
+   * Null once the author's account has been deleted.
+   *
+   * The comment outlives the account on purpose: `author_id` is
+   * `on delete set null`, so one person leaving does not erase the
+   * conversation other people had around them. Nothing can fill the null back
+   * in — a trigger refuses it — so an authorless comment stays authorless.
+   */
+  authorId: string | null;
+  /** The author's name, or what to call a comment whose author has gone. */
   authorName: string;
   path: string;
   line: number | null;
@@ -53,7 +62,7 @@ interface Row {
   id: string;
   project_id: string;
   parent_id: string | null;
-  author_id: string;
+  author_id: string | null;
   path: string;
   line: number | null;
   body: string;
@@ -69,9 +78,19 @@ function toComment(row: Row): Comment {
     projectId: row.project_id,
     parentId: row.parent_id,
     authorId: row.author_id,
-    // A profile row may not have joined — a deleted account, or a row read
-    // through a realtime event, which carries no join at all.
-    authorName: row.profiles?.display_name || row.profiles?.email || 'Someone',
+    /*
+     * Two different absences, told apart.
+     *
+     * No `author_id` means the account was deleted, and saying so is the
+     * honest label — the words stay readable and nobody is credited with
+     * them. A profile that merely failed to join is somebody we cannot name
+     * right now: a realtime event carries no join at all, and calling that
+     * person "deleted" would be a claim about an account that is still there.
+     */
+    authorName:
+      row.profiles?.display_name ||
+      row.profiles?.email ||
+      (row.author_id ? 'Someone' : 'Deleted account'),
     path: row.path ?? '',
     line: row.line,
     body: row.body,

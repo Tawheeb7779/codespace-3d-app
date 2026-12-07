@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Runs the authorization boundary tests against a PostgreSQL database.
+# Runs the SQL suites under supabase/tests against a PostgreSQL database.
 #
 #   npm run test:rls                       # uses a local throwaway database
 #   DATABASE_URL=postgres://… npm run test:rls
@@ -16,7 +16,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BOOTSTRAP="$ROOT/supabase/tests/00-bootstrap.sql"
-TESTS="$ROOT/supabase/tests/rls.sql"
+
+# Every suite under tests/, in name order, the bootstrap excluded. A suite
+# added to that directory is picked up by being there, rather than by also
+# being named here — which is how the deletion suite would otherwise have been
+# written and never run.
+mapfile -t SUITES < <(find "$ROOT/supabase/tests" -name '*.sql' ! -name '00-*' | sort)
 
 # Every migration, in order, so the suite tests the schema as deployed.
 apply_migrations() {
@@ -28,13 +33,25 @@ apply_migrations() {
 
 run_sql() { psql -q -v ON_ERROR_STOP=1 "$@"; }
 
+# Run every suite, and fail the script if any of them does. Without the
+# accumulator a later green suite would hide an earlier red one.
+run_suites() {
+  local target="$1" status=0
+  for suite in "${SUITES[@]}"; do
+    echo "==> $(basename "$suite")"
+    psql -v ON_ERROR_STOP=1 -d "$target" -f "$suite" 2>&1 |
+      grep -E 'NOTICE|ERROR' | sed 's/.*NOTICE:  //; s/.*ERROR:  /ERROR: /'
+    [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
+  done
+  return "$status"
+}
+
 if [[ -n "${DATABASE_URL:-}" ]]; then
   echo "==> Using DATABASE_URL"
   run_sql -d "$DATABASE_URL" -f "$BOOTSTRAP" >/dev/null
   apply_migrations "$DATABASE_URL"
-  psql -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f "$TESTS" 2>&1 |
-    grep -E 'NOTICE|ERROR' | sed 's/.*NOTICE:  //; s/.*ERROR:  /ERROR: /'
-  exit "${PIPESTATUS[0]}"
+  run_suites "$DATABASE_URL"
+  exit "$?"
 fi
 
 DB="${FORGE_RLS_DB:-forge_rls_test}"
@@ -45,7 +62,6 @@ trap 'dropdb --if-exists "$DB" >/dev/null 2>&1 || true' EXIT
 
 run_sql -d "$DB" -f "$BOOTSTRAP" >/dev/null
 apply_migrations "$DB"
-echo "==> Running authorization tests"
-psql -v ON_ERROR_STOP=1 -d "$DB" -f "$TESTS" 2>&1 |
-  grep -E 'NOTICE|ERROR' | sed 's/.*NOTICE:  //; s/.*ERROR:  /ERROR: /'
-exit "${PIPESTATUS[0]}"
+echo "==> Running SQL suites"
+run_suites "$DB"
+exit "$?"

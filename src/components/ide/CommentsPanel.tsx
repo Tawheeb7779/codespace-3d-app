@@ -178,12 +178,23 @@ function Thread({
   thread,
   names,
   userId,
+  canWrite,
   canAdminister,
   onReveal,
 }: {
   thread: CommentThread;
   names: string[];
   userId: string;
+  /**
+   * Whether this person may write to the project at all.
+   *
+   * Separate from authorship on purpose, because the policies are. Resolving
+   * and replying both need `can_write_project`; deleting needs only authorship
+   * or administration, so a member demoted to viewer may still remove their
+   * own words. Gating all three the same way would be wrong in one direction
+   * or the other.
+   */
+  canWrite: boolean;
   canAdminister: boolean;
   onReveal: (path: string, line: number | null) => void;
 }) {
@@ -203,7 +214,15 @@ function Thread({
     }
   };
 
-  const mine = (authorId: string) => authorId === userId;
+  /**
+   * Whether this person wrote it.
+   *
+   * A comment whose author's account has gone belongs to nobody, so it is
+   * never "mine". That matches what the policies decide: with a null
+   * `author_id`, `author_id = auth.uid()` is null rather than true, and only
+   * an administrator can touch the row.
+   */
+  const mine = (authorId: string | null) => authorId !== null && authorId === userId;
 
   return (
     <article className={cx('border-b border-line px-2.5 py-2', resolved && 'opacity-60')}>
@@ -240,7 +259,11 @@ function Thread({
           <IconButton
             label={resolved ? 'Reopen this thread' : 'Resolve this thread'}
             size="xs"
-            disabled={busy || !(mine(thread.root.authorId) || canAdminister)}
+            // `can_write_project and (author or administrator)` is what the
+            // update policy requires. Leaving the write test out left an
+            // author who had since been demoted to viewer looking at an
+            // enabled button and receiving a refusal from the database.
+            disabled={busy || !canWrite || !(mine(thread.root.authorId) || canAdminister)}
             active={resolved}
             icon={<Check className="h-3 w-3" />}
             onClick={() =>
@@ -303,7 +326,12 @@ function Thread({
           />
         </div>
       ) : (
-        !resolved && (
+        // A reply is an insert, so it needs write access exactly as the
+        // composer at the foot of the panel does. Offering it to a viewer on
+        // a public project — who may read the discussion and add nothing —
+        // produced a refusal at the end of typing.
+        !resolved &&
+        canWrite && (
           <button
             type="button"
             onClick={() => setReplying(true)}
@@ -469,6 +497,7 @@ export function CommentsPanel() {
               thread={thread}
               names={names}
               userId={user.id}
+              canWrite={canWrite}
               canAdminister={canAdminister}
               onReveal={(path, line) => reveal(path, line ?? 1, 1)}
             />

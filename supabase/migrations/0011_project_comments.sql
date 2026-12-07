@@ -18,14 +18,59 @@
 -- `can_write_project`, `can_administer_project` — rather than restating the
 -- membership rules. Restating them is how two places drift and one of them
 -- becomes wrong.
+--
+-- ---------------------------------------------------------------------------
+-- Deleting an account
+--
+-- Two things in the first version of this table made account deletion wrong,
+-- and both were found by review before it was ever applied.
+--
+-- `author_id` cascaded. Removing one person's account deleted their comments,
+-- and because `parent_id` cascades too, every reply under their threads went
+-- with them — other people's words, destroyed by somebody else leaving. It is
+-- now `on delete set null`: the comment stays, its author reads as an account
+-- that is gone, and the conversation other people had remains legible. That
+-- also matches what the application already expected; `toComment` has always
+-- had a branch for a profile that did not join.
+--
+-- `resolved_by` was `on delete set null` while the pair constraint refused a
+-- resolution without a resolver, so deleting anybody who had resolved a
+-- thread aborted the deletion outright. The constraint now refuses only the
+-- direction that is actually a hole in the record.
+--
+-- Deleting a comment on purpose still takes its replies. That is what closing
+-- a thread out means, and it is a person's decision rather than a side effect
+-- of an unrelated one.
+--
+-- ---------------------------------------------------------------------------
+-- What this migration deliberately does not change
+--
+-- Reading follows the project, so the comments on a **public** project are
+-- readable by any signed-in user, exactly as its code is. That is coherent,
+-- it is not an accident, and it is not a change anybody made here — but it is
+-- a product decision about privacy rather than a technical one, and it is
+-- recorded here as an open question rather than quietly settled. Narrowing it
+-- would mean deciding what a public project's conversation is for, which is
+-- not a decision a migration should make on its own.
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.project_comments (
   id          uuid        primary key default gen_random_uuid(),
   project_id  text        not null references public.projects (id) on delete cascade,
   -- The thread this reply belongs to. Null for a thread's first comment.
+  --
+  -- Still `cascade`: deleting a comment on purpose takes its replies, which is
+  -- what deleting a thread means. That is a different act from an account
+  -- going away, and only the second one is changed below.
   parent_id   uuid        references public.project_comments (id) on delete cascade,
-  author_id   uuid        not null references public.profiles (id) on delete cascade,
+  -- Null once the author's account is gone — see "Deleting an account" below.
+  -- The insert policy requires `author_id = auth.uid()`, so a comment can
+  -- never be *created* without an author, only emptied of one afterwards.
+  --
+  -- The foreign key is named rather than left to PostgreSQL, so the repair
+  -- block further down can replace it by name on a database that already has
+  -- the first version of this table.
+  author_id   uuid,
   -- Where in the project. A path, not a file id: see the note above.
   path        text        not null default '',
   -- 1-based, or null for a comment about the file as a whole.
@@ -50,11 +95,63 @@ create table if not exists public.project_comments (
   -- Only a thread's first comment can be resolved: resolving a single reply
   -- would leave a thread half-closed with no way to read which half.
   constraint project_comments_reply_unresolved check (parent_id is null or resolved_at is null),
-  constraint project_comments_resolved_pair check (
-    (resolved_at is null and resolved_by is null)
-    or (resolved_at is not null and resolved_by is not null)
-  )
+
+  -- A resolver without a resolution is the hole worth refusing: a row that
+  -- names who closed a thread that is not closed.
+  --
+  -- The reverse is now allowed, and the first version of this constraint
+  -- refused it both ways — which made it impossible to delete an account.
+  -- `resolved_by` is `on delete set null`, so removing the person who
+  -- resolved a thread runs `update project_comments set resolved_by = null`,
+  -- and PostgreSQL checks constraints on the row that update produces. With
+  -- both directions forbidden that check failed, the foreign key action
+  -- aborted, and the whole account deletion went with it. Verified, not
+  -- reasoned: see `supabase/tests/comments_deletion.sql`.
+  --
+  -- So a resolved thread whose resolver has since left reads as resolved by
+  -- an account that is gone, which is what happened.
+  constraint project_comments_resolved_pair check (resolved_by is null or resolved_at is not null),
+
+  constraint project_comments_author_fk
+    foreign key (author_id) references public.profiles (id) on delete set null
 );
+
+-- ---------------------------------------------------------------------------
+-- Repair, for a database that already has the first version of this table
+--
+-- `create table if not exists` does nothing where the table is already there,
+-- so the two deletion fixes above would never reach a database that applied
+-- the earlier version of this file. These statements bring such a table to the
+-- shape declared above and are no-ops on one that was just created by it.
+--
+-- Each is safe to run repeatedly, and none of them touches a row's contents.
+-- ---------------------------------------------------------------------------
+do $$
+begin
+  if exists (
+    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'project_comments'
+  ) then
+    -- An author that may be emptied rather than cascaded.
+    alter table public.project_comments alter column author_id drop not null;
+
+    -- Replace whichever author foreign key is present — the unnamed one
+    -- PostgreSQL generated for the first version, or this file's named one —
+    -- with the `set null` action.
+    alter table public.project_comments drop constraint if exists project_comments_author_id_fkey;
+    alter table public.project_comments drop constraint if exists project_comments_author_fk;
+    alter table public.project_comments
+      add constraint project_comments_author_fk
+      foreign key (author_id) references public.profiles (id) on delete set null;
+
+    -- The pair constraint, in the one direction that is a real hole.
+    alter table public.project_comments drop constraint if exists project_comments_resolved_pair;
+    alter table public.project_comments
+      add constraint project_comments_resolved_pair
+      check (resolved_by is null or resolved_at is not null);
+  end if;
+end
+$$;
 
 -- The panel's main read: a project's threads, newest first.
 create index if not exists project_comments_project_idx
@@ -141,7 +238,14 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if new.author_id is distinct from old.author_id then
+  -- Losing the author is the one permitted change, and only in that
+  -- direction. It is what `author_id`'s `on delete set null` does when an
+  -- account goes, and that action is an UPDATE like any other — a guard that
+  -- refused it would have blocked account deletion just as surely as the pair
+  -- constraint did. Going the other way is still forged authorship: nothing
+  -- may fill a null author in, or move a comment from one person to another.
+  if new.author_id is distinct from old.author_id
+     and not (old.author_id is not null and new.author_id is null) then
     raise exception 'a comment cannot change author';
   end if;
   if new.project_id is distinct from old.project_id then
