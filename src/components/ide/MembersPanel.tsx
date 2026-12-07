@@ -168,7 +168,13 @@ export function MembersPanel() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-base text-ink">{member.displayName}</p>
-                      <p className="truncate text-sm text-ink-faint">{member.email}</p>
+                      {/* Their address is not readable from the browser here —
+                          see `ProjectMember`. When they joined is something we
+                          do know, so the row keeps its second line and says
+                          something true instead of an empty one. */}
+                      <p className="truncate text-sm text-ink-faint">
+                        Joined {formatTimeAgo(member.addedAt)}
+                      </p>
                     </div>
                     {capabilities.manageMembers && member.role !== 'owner' ? (
                       <>

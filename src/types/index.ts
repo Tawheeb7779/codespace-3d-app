@@ -46,7 +46,21 @@ export interface ProjectMember {
   id: string;
   projectId: string;
   userId: string;
-  email: string;
+  /**
+   * What to call them. There is deliberately no `email` beside it.
+   *
+   * A member's address is not readable from the browser on the deployment
+   * this runs against: `profiles` has no `email` column there, and
+   * `auth.users` is not reachable from a client under any policy. Carrying
+   * the field anyway would mean every row quietly holding an empty string,
+   * and three places were reading it — a panel line, an invitation guard and
+   * two activity messages — none of which would have failed, all of which
+   * would have been wrong.
+   *
+   * An address that *is* legitimately known still shows: the signed-in
+   * account reads its own from the session, and a pending invitation carries
+   * the address it was sent to.
+   */
   displayName: string;
   role: MemberRole;
   addedAt: number;

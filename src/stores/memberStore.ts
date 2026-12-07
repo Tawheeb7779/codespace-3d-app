@@ -108,8 +108,22 @@ export const useMemberStore = create<MemberState>()((set, get) => ({
     if (!user) throw new Error('You must be signed in to invite anyone.');
     const clean = validateEmail(email);
 
-    if (get().members.some((member) => member.email === clean)) {
-      throw new Error('That person is already a member of this project.');
+    /*
+     * The only membership this can still check is the caller's own.
+     *
+     * Catching "they are already a member" needs the members' addresses, and
+     * those are not readable from the browser on this deployment. The
+     * database is the backstop and it is a sound one: redeeming an invitation
+     * upserts the membership row — `on conflict (project_id, user_id) do
+     * update set role` — so an invitation sent to somebody who is already
+     * here changes their role rather than duplicating them.
+     *
+     * What is lost is the early, clearer error. What would have been worse is
+     * keeping the check against a field that is now always empty, where it
+     * would have matched nothing and looked like it was still working.
+     */
+    if (user.email && clean === user.email.trim().toLowerCase()) {
+      throw new Error('You are already a member of this project.');
     }
     if (
       get().invitations.some(
@@ -160,7 +174,7 @@ export const useMemberStore = create<MemberState>()((set, get) => ({
     set({ members: before.map((m) => (m.userId === userId ? { ...m, role } : m)) });
     try {
       await repository().setMemberRole(projectId, userId, role);
-      recordActivity('member.role', `${target.email} → ${role}`);
+      recordActivity('member.role', `${target.displayName} → ${role}`);
     } catch (error) {
       set({ members: before });
       throw error;
@@ -178,7 +192,7 @@ export const useMemberStore = create<MemberState>()((set, get) => ({
 
     await repository().removeMember(projectId, userId);
     set((state) => ({ members: state.members.filter((member) => member.userId !== userId) }));
-    recordActivity('member.removed', target?.email ?? userId);
+    recordActivity('member.removed', target?.displayName ?? userId);
   },
 
   /** Leaving is the one membership change that needs no admin rights. */

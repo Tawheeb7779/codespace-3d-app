@@ -79,7 +79,7 @@ interface MemberRow {
   user_id: string;
   role: string;
   created_at: string;
-  profiles: Embedded<{ email: string | null; display_name: string | null }>;
+  profiles: Embedded<{ display_name: string | null }>;
 }
 
 const rowToMember = (row: MemberRow): ProjectMember => {
@@ -88,8 +88,7 @@ const rowToMember = (row: MemberRow): ProjectMember => {
     id: row.id,
     projectId: row.project_id,
     userId: row.user_id,
-    email: profile?.email ?? '',
-    displayName: profile?.display_name ?? profile?.email ?? 'Unknown',
+    displayName: profile?.display_name ?? 'Unknown',
     role: row.role as MemberRole,
     addedAt: new Date(row.created_at).getTime(),
   };
@@ -557,7 +556,18 @@ export const supabaseRepository: ProjectRepository = {
     const client = requireSupabase();
     const { data, error } = await client
       .from('project_members')
-      .select('id, project_id, user_id, role, created_at, profiles (email, display_name)')
+      /*
+       * Not `profiles (email, display_name)`.
+       *
+       * The hosted database has no `profiles.email`: `0001_init.sql` declares
+       * it, but `create table if not exists` cannot add a column to a table
+       * that already exists, so a `profiles` created before the column was
+       * written never received it. Asking for it made this read fail with
+       * `42703 column profiles_1.email does not exist` — the members panel
+       * broken on the deployment that matters, while every local database and
+       * fixture had the column and the suite stayed green.
+       */
+      .select('id, project_id, user_id, role, created_at, profiles (display_name)')
       .eq('project_id', projectId)
       .order('created_at', { ascending: true });
     if (error) fail('Could not load members', error);

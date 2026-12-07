@@ -84,7 +84,7 @@ function Composer({
     () =>
       members.map((member) => ({
         userId: member.userId,
-        displayName: member.displayName || member.email,
+        displayName: member.displayName,
       })),
     [members],
   );
@@ -367,7 +367,7 @@ export function CommentsPanel() {
   }, [projectId, load]);
 
   const names = useMemo(
-    () => members.map((member) => member.displayName || member.email).filter(Boolean),
+    () => members.map((member) => member.displayName).filter(Boolean),
     [members],
   );
 

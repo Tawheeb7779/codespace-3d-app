@@ -83,7 +83,6 @@ describe('protecting the owner', () => {
           id: 'm1',
           projectId: 'prj_1',
           userId: 'user_owner',
-          email: 'owner@test.dev',
           displayName: 'Owner',
           role: 'owner',
           addedAt: 0,
