@@ -141,7 +141,25 @@ export async function proxyHttp(
     upstream.write(`${request.method} ${target.rest}${queryOf(request.url ?? '')} HTTP/1.1\r\n`);
     for (const [name, value] of headers) upstream.write(`${name}: ${value}\r\n`);
     upstream.write('\r\n');
-    request.pipe(upstream);
+    /*
+     * `end: false` is the whole of a streaming relay.
+     *
+     * `pipe` ends its destination when the source ends, and a GET's body ends
+     * the moment it starts. That half-closed the socket to the development
+     * server immediately — the server read the FIN as the client hanging up,
+     * abandoned the response it was in the middle of, and the browser got the
+     * first chunk followed by a dead connection. Server-sent events and any
+     * other streamed response were truncated after one write, and the
+     * terminating chunk never arrived, so the browser reported a protocol
+     * error rather than a short read.
+     *
+     * The body still reaches the server: a request with one carries its own
+     * length or its own chunked terminator. What is withheld is only the
+     * half-close, which a proxy has no business sending on the client's
+     * behalf. The socket is still closed — by `cleanup`, when the client
+     * actually does go away.
+     */
+    request.pipe(upstream, { end: false });
     // The response is relayed verbatim, so chunked bodies and SSE work with no
     // understanding of either.
     upstream.pipe(response.socket ?? response);
