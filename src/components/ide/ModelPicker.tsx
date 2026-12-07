@@ -169,9 +169,29 @@ export function ModelPicker({
 
   return (
     <div className="space-y-3">
+      {/*
+        The chosen model, always present and always editable.
+
+        It used to exist only for providers that publish no list, so wherever
+        the list *did* load there was nothing called "Model" except the search
+        box below — which carried that same label. Two controls under one
+        accessible name is a screen reader announcing the same thing twice,
+        and a person typing a model into what was only a filter and wondering
+        why it never reached the provider. It also left no way to name a model
+        the provider had not listed yet, which on a week-old release is the
+        model you actually want.
+      */}
+      <Input
+        label="Model"
+        value={selected}
+        onChange={(event) => onSelect(event.target.value)}
+        placeholder="Choose below, or type a model id"
+        hint="Pick one from the list, or name one the provider has not listed."
+      />
+
       <div className="flex items-end gap-2">
         <Input
-          label="Model"
+          label="Filter models"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search the provider's models"

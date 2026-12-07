@@ -241,7 +241,12 @@ try {
     const text = await panelText();
     if (!/Build succeeded/i.test(text)) throw new Error(`no successful re-verification: ${text.slice(0, 500)}`);
     const content = await openFileContent('main.js');
-    if (!content.includes('recovered')) throw new Error('the fix did not land');
+    // Show what the file holds: "the fix did not land" on its own gives a
+    // reader nothing to work from, and this step once failed that way for
+    // weeks.
+    if (!content.includes('recovered')) {
+      throw new Error(`the fix did not land, the file holds: ${JSON.stringify(content.slice(0, 200))}`);
+    }
   });
 
   await step('14. cancelling stops the task and says what was done', async () => {

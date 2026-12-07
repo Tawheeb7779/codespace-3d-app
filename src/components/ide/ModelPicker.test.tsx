@@ -197,7 +197,7 @@ describe('narrowing the list', () => {
     render(<ModelPicker provider={openrouter} apiKey="k" selected="" onSelect={() => {}} />);
     await waitFor(() => expect(screen.getByText('vendor/alpha')).toBeTruthy());
 
-    await userEvent.type(screen.getByLabelText('Model'), 'beta');
+    await userEvent.type(screen.getByLabelText('Filter models'), 'beta');
 
     await waitFor(() => expect(screen.queryByText('vendor/alpha')).toBeNull());
     expect(screen.getByText('vendor/beta')).toBeTruthy();
@@ -233,7 +233,7 @@ describe('narrowing the list', () => {
     render(<ModelPicker provider={openrouter} apiKey="k" selected="" onSelect={() => {}} />);
     await waitFor(() => expect(screen.getByText('vendor/alpha')).toBeTruthy());
 
-    await userEvent.type(screen.getByLabelText('Model'), 'nothing-matches-this');
+    await userEvent.type(screen.getByLabelText('Filter models'), 'nothing-matches-this');
 
     await waitFor(() => expect(screen.getByText(/No model matches those filters/i)).toBeTruthy());
     expect(screen.getByText(/offered 2 models/i)).toBeTruthy();

@@ -498,6 +498,22 @@ export const TOOLS: ToolDefinition[] = [
         );
       }
       ctx.writeFile(path, content);
+      /*
+       * The agent wrote this, so it knows exactly what is in it.
+       *
+       * Without recording that, the guard above refuses the *next* whole-file
+       * write to the same path — and the path that matters is recovery: write
+       * a file, build it, read the failure, write the correction. That second
+       * write was refused with "you have not read it as it currently stands",
+       * about content the agent had authored seconds earlier, leaving it
+       * unable to fix its own mistake.
+       *
+       * The guard's purpose survives. It exists to stop a blind overwrite of
+       * content nobody looked at, and to catch a file that changed underneath:
+       * a user edit after this point still makes the recorded read stale, and
+       * the staleness check still refuses.
+       */
+      ctx.onRead?.(path, content, false);
       ctx.onChange?.(path, before === undefined ? 'created' : 'modified', before ?? '', content);
       return `Wrote ${path} (${content.split('\n').length} lines)`;
     },

@@ -76,6 +76,11 @@ const SCENARIOS = {
 
   /** Break the build, see it fail, fix it, verify. */
   recover: [
+    // Read first. A whole-file overwrite of a file the agent has not read is
+    // refused, deliberately — and this scenario used to skip the read, so the
+    // write never landed, the build it ran next succeeded over the untouched
+    // file, and the panel said so. The test only noticed at the last line.
+    { tools: [tool('c0', 'read_file', { path: 'src/main.js' })] },
     {
       tools: [
         tool('c1', 'write_file', { path: 'src/main.js', content: 'const broken = ;\n' }),
@@ -120,7 +125,14 @@ const server = createServer((req, res) => {
     }
     const index = messages.filter((m) => m.role === 'assistant').length;
     const turn = SCENARIOS[scenario][index] ?? { text: 'Done.' };
-    console.log(`[${scenario}] turn ${index}: ${turn.tools ? turn.tools.map((t) => t.function.name).join(',') : 'text'}`);
+    // Method and path too: the model picker GETs `/models` against this same
+    // base, and without them a discovery probe and a real agent step are
+    // indistinguishable in the log — which is exactly what made one failure
+    // here take an afternoon to read.
+    console.log(
+      `[${scenario}] ${req.method} ${new URL(req.url, 'http://x').pathname} turn ${index}: ` +
+        `${turn.tools ? turn.tools.map((t) => t.function.name).join(',') : 'text'}`,
+    );
 
     const message = turn.tools
       ? { role: 'assistant', content: turn.text ?? null, tool_calls: turn.tools }
