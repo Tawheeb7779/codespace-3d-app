@@ -11,7 +11,11 @@ import {
   type Comment,
   type CommentThread,
 } from '@/lib/collab/comments';
-import { errorMessage } from '@/lib/utils';
+import {
+  classifyCommentsError,
+  unconfiguredFault,
+  type CommentsFault,
+} from '@/lib/collab/commentsFault';
 
 /**
  * A project's conversation, kept current by the database rather than by a timer.
@@ -32,11 +36,21 @@ interface CommentState {
   projectId: string | null;
   comments: Comment[];
   loading: boolean;
-  error: string | null;
+  /** Why comments are not showing, classified. Null when they are fine. */
+  fault: CommentsFault | null;
   /** True only while change events are actually arriving. */
   live: boolean;
 
   load: (projectId: string) => Promise<void>;
+  /**
+   * Forget a settled verdict and read again.
+   *
+   * The recovery path for the case this was written for: once the comments
+   * table exists, somebody with the panel already open needs a way to get
+   * comments without reloading the application. It is a button, not a timer —
+   * see `load` for why.
+   */
+  recheck: () => Promise<void>;
   leave: () => void;
   post: (input: {
     authorId: string;
@@ -64,22 +78,59 @@ function stopChannel() {
   channel = null;
 }
 
+/**
+ * Projects whose comments have already been found to be unavailable.
+ *
+ * The panel reads on mount, and it mounts whenever somebody opens the sidebar
+ * or switches tab. Against a backend with no comments table that is a failing
+ * request every time, each one logging and each one producing the same
+ * verdict — noise in the console and in the network panel that tells nobody
+ * anything new. A settled verdict is remembered instead, and only a verdict
+ * that could not change: a permission error or a dropped connection is not
+ * cached, because those plausibly differ on the next try.
+ *
+ * Deliberately not a retry timer. Polling a table that does not exist until
+ * somebody applies a migration is a request every few seconds forever, and
+ * the migration lands on a human's schedule, not a poll interval.
+ */
+const settled = new Map<string, CommentsFault>();
+
+/**
+ * Forget every remembered verdict.
+ *
+ * For tests. The map is module state that deliberately outlives the store's
+ * own `leave()` — that is what stops the request storm across remounts — which
+ * also means one test's verdict would otherwise decide the next test's first
+ * read, and a suite whose result depends on its order is not evidence of
+ * anything. There is no production caller: the two faults that are remembered
+ * depend on the deployment, not on who is signed in.
+ */
+export function forgetSettledComments() {
+  settled.clear();
+}
+
 export const useCommentStore = create<CommentState>()((set, get) => ({
   projectId: null,
   comments: [],
   loading: false,
-  error: null,
+  fault: null,
   live: false,
 
   async load(projectId) {
     stopChannel();
-    set({ projectId, loading: true, error: null, comments: [], live: false });
+
+    const known = settled.get(projectId);
+    if (known) {
+      set({ projectId, loading: false, fault: known, comments: [], live: false });
+      return;
+    }
+
+    set({ projectId, loading: true, fault: null, comments: [], live: false });
 
     if (!supabase) {
-      set({
-        loading: false,
-        error: 'Comments need a Supabase project. In local development mode this workspace is yours alone.',
-      });
+      const fault = unconfiguredFault();
+      settled.set(projectId, fault);
+      set({ loading: false, fault });
       return;
     }
 
@@ -87,10 +138,13 @@ export const useCommentStore = create<CommentState>()((set, get) => ({
       const comments = await listComments(projectId);
       // A second project may have been opened while this read was in flight.
       if (get().projectId !== projectId) return;
-      set({ comments, loading: false });
+      set({ comments, loading: false, fault: null });
     } catch (error) {
+      const fault = classifyCommentsError(error);
+      // Remembered only when asking again could not give a different answer.
+      if (!fault.retryable) settled.set(projectId, fault);
       if (get().projectId !== projectId) return;
-      set({ loading: false, error: errorMessage(error) });
+      set({ loading: false, fault });
       return;
     }
 
@@ -126,7 +180,17 @@ export const useCommentStore = create<CommentState>()((set, get) => ({
             .then((comments) => {
               if (get().projectId === projectId) set({ comments });
             })
-            .catch(() => undefined);
+            .catch((error: unknown) => {
+              // Previously discarded. A read that starts failing mid-session
+              // — the table dropped, the grant revoked — left the panel
+              // showing a list that had quietly stopped being current, which
+              // is the one outcome worse than an error.
+              const fault = classifyCommentsError(error);
+              if (fault.retryable) return;
+              settled.set(projectId, fault);
+              stopChannel();
+              if (get().projectId === projectId) set({ fault, comments: [], live: false });
+            });
         },
       )
       .subscribe((status) => {
@@ -138,9 +202,16 @@ export const useCommentStore = create<CommentState>()((set, get) => ({
       });
   },
 
+  async recheck() {
+    const projectId = get().projectId;
+    if (!projectId) return;
+    settled.delete(projectId);
+    await get().load(projectId);
+  },
+
   leave() {
     stopChannel();
-    set({ projectId: null, comments: [], loading: false, error: null, live: false });
+    set({ projectId: null, comments: [], loading: false, fault: null, live: false });
   },
 
   async post(input) {

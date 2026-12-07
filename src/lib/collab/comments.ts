@@ -1,4 +1,9 @@
 import { supabase } from '@/lib/supabase';
+import {
+  CommentsUnavailable,
+  commentsError,
+  unconfiguredFault,
+} from '@/lib/collab/commentsFault';
 
 /**
  * Comments on a project's code.
@@ -82,14 +87,14 @@ const SELECT = 'id, project_id, parent_id, author_id, path, line, body, mentions
 const MAX_COMMENTS = 500;
 
 export async function listComments(projectId: string): Promise<Comment[]> {
-  if (!supabase) throw new Error('Comments need a Supabase project.');
+  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
   const { data, error } = await supabase
     .from('project_comments')
     .select(SELECT)
     .eq('project_id', projectId)
     .order('created_at', { ascending: true })
     .limit(MAX_COMMENTS);
-  if (error) throw new Error(error.message);
+  if (error) throw commentsError(error);
   return (data as unknown as Row[]).map(toComment);
 }
 
@@ -104,7 +109,7 @@ export interface NewComment {
 }
 
 export async function addComment(input: NewComment): Promise<Comment> {
-  if (!supabase) throw new Error('Comments need a Supabase project.');
+  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
   const body = input.body.trim();
   if (!body) throw new Error('A comment needs something in it.');
 
@@ -123,19 +128,19 @@ export async function addComment(input: NewComment): Promise<Comment> {
     })
     .select(SELECT)
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw commentsError(error);
   return toComment(data as unknown as Row);
 }
 
 export async function editComment(id: string, body: string): Promise<void> {
-  if (!supabase) throw new Error('Comments need a Supabase project.');
+  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
   const clean = body.trim();
   if (!clean) throw new Error('A comment needs something in it.');
   const { error } = await supabase
     .from('project_comments')
     .update({ body: clean.slice(0, 4000) })
     .eq('id', id);
-  if (error) throw new Error(error.message);
+  if (error) throw commentsError(error);
 }
 
 /**
@@ -146,7 +151,7 @@ export async function editComment(id: string, body: string): Promise<void> {
  * hole in it.
  */
 export async function setResolved(id: string, resolverId: string, resolved: boolean): Promise<void> {
-  if (!supabase) throw new Error('Comments need a Supabase project.');
+  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
   const { error } = await supabase
     .from('project_comments')
     .update(
@@ -155,13 +160,13 @@ export async function setResolved(id: string, resolverId: string, resolved: bool
         : { resolved_at: null, resolved_by: null },
     )
     .eq('id', id);
-  if (error) throw new Error(error.message);
+  if (error) throw commentsError(error);
 }
 
 export async function deleteComment(id: string): Promise<void> {
-  if (!supabase) throw new Error('Comments need a Supabase project.');
+  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
   const { error } = await supabase.from('project_comments').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  if (error) throw commentsError(error);
 }
 
 /**

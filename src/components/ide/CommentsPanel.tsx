@@ -319,7 +319,7 @@ function Thread({
 }
 
 export function CommentsPanel() {
-  const { comments, loading, error, live, load, post, threads, threadsFor, mentioning } =
+  const { comments, loading, fault, live, load, recheck, post, threads, threadsFor, mentioning } =
     useCommentStore();
   const projectId = useFileStore((s) => s.projectId);
   const user = useAuthStore((s) => s.user);
@@ -401,7 +401,7 @@ export function CommentsPanel() {
         ))}
       </div>
 
-      {!live && !loading && !error && (
+      {!live && !loading && !fault && (
         <p className="border-b border-caution/40 bg-caution/5 px-2.5 py-1 text-sm text-caution">
           <span>Not receiving live updates. This list may be behind.</span>
         </p>
@@ -410,12 +410,40 @@ export function CommentsPanel() {
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
         {loading ? (
           <SkeletonRows rows={5} />
-        ) : error ? (
-          <ErrorState
-            title="Comments are unavailable"
-            detail={error}
-            onRetry={projectId ? () => void load(projectId) : undefined}
-          />
+        ) : fault ? (
+          /*
+           * One state per reason, because the reasons are not the same thing.
+           *
+           * A service that has not been provisioned is not an error on this
+           * person's part and is not styled as one: it reads as an absence,
+           * with the rest of the workspace explicitly still working. Being
+           * refused, or being offline, is reported as a problem — and offered
+           * a retry, which the unprovisioned case is not, since the fix is a
+           * migration rather than another request.
+           *
+           * The database's own words appear in none of them. `fault.detail`
+           * carries them to the console for whoever is debugging.
+           */
+          fault.kind === 'unavailable' || fault.kind === 'unconfigured' ? (
+            <EmptyState
+              icon={<MessageSquare className="h-4 w-4" />}
+              title="Comments are unavailable"
+              description={fault.message}
+              action={
+                fault.kind === 'unavailable' ? (
+                  <Button size="xs" variant="ghost" onClick={() => void recheck()}>
+                    Check again
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <ErrorState
+              title={fault.kind === 'forbidden' ? 'Comments are not yours to read' : 'Comments could not be loaded'}
+              detail={fault.message}
+              onRetry={fault.retryable ? () => void recheck() : undefined}
+            />
+          )
         ) : !visible.length ? (
           <EmptyState
             icon={<MessageSquare className="h-4 w-4" />}
@@ -448,7 +476,9 @@ export function CommentsPanel() {
         )}
       </div>
 
-      {canWrite && !error && (
+      {/* No composer while comments are faulted: a box that accepts a comment
+          it cannot store is a worse answer than no box. */}
+      {canWrite && !fault && (
         <div className="shrink-0 border-t border-line p-2.5">
           <Composer
             busy={busy}
