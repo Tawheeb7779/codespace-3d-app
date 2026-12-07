@@ -103,7 +103,12 @@ export function ErrorState({
   return (
     <div role="alert" className="m-3 rounded-lg border border-danger/40 bg-danger/5 p-3">
       <p className="text-base font-medium text-danger">{title}</p>
-      {detail && <p className="mt-1 break-words font-mono text-sm text-ink-muted">{detail}</p>}
+      {/* Prose, not output. `detail` used to carry PostgREST's own sentence
+          straight through from a store, and the monospaced face was at least
+          honest about that. Every caller now passes a sentence written for the
+          reader, and setting those in mono made them look like something
+          somebody had forgotten to handle. */}
+      {detail && <p className="mt-1 break-words text-sm text-ink-muted">{detail}</p>}
       {onRetry && (
         <button
           type="button"

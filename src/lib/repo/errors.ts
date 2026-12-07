@@ -96,9 +96,22 @@ export function describeRowPolicyRefusal(identity: WriteIdentity): string {
   return `The row belonged to the signed-in account (${sessionUserId}) and ${host} still refused it.`;
 }
 
-/** A sentence for the failures that are not about authorization. */
+/**
+ * A sentence for the person, for every failure this can place.
+ *
+ * It used to skip `not-authorized`, which was the leak. With nothing to show,
+ * `fail()` fell back to the database's own sentence, so a refused read reached
+ * the screen as "permission denied for table project_members" — which told the
+ * reader nothing they could act on and named the schema to anybody who could
+ * make a request fail.
+ */
 export function describeDatabaseError(error: DatabaseError | null): string {
   switch (classifyDatabaseError(error)) {
+    case 'not-authorized':
+      return (
+        'You do not have permission to do that. Ask a project administrator, ' +
+        'or sign in again if your session has expired.'
+      );
     case 'session':
       return 'Your session is no longer valid. Sign in again and retry.';
     case 'network':

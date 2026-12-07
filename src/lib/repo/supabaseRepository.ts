@@ -164,15 +164,30 @@ const rowToWorkspace = (row: WorkspaceRow): Workspace => ({
 });
 
 /**
- * Raise a failure the user can act on, keeping the database's own words.
+ * Raise a failure the user can act on, and put the database's words where
+ * they are useful.
  *
- * The classification goes first because that is the part anyone can use; the
- * raw sentence and SQLSTATE stay on the end for whoever is reading logs.
+ * They used to be appended to the thrown message, "for whoever is reading
+ * logs" — but five panels render that message, so what the logs got the reader
+ * got too: `permission denied for table project_members (42501)`, or a schema
+ * cache sentence naming a table they have never heard of. That is no use to
+ * them and it describes the schema to anybody who can make a request fail.
+ *
+ * So the raw text goes to the console, which is where a person reading logs
+ * actually looks, and the thrown message is the explanation alone. Nothing is
+ * discarded: a failure this cannot place still logs its sentence and still
+ * says in the message that the details are in the console, rather than
+ * pretending the request succeeded or going quiet.
  */
 function fail(context: string, error: DatabaseError | null): never {
   const explanation = describeDatabaseError(error);
   const detail = `${error?.message ?? 'unknown error'}${error?.code ? ` (${error.code})` : ''}`;
-  throw new Error(explanation ? `${context}: ${explanation} — ${detail}` : `${context}: ${detail}`);
+  console.error(`[database] ${context}: ${detail}`);
+  throw new Error(
+    explanation
+      ? `${context}: ${explanation}`
+      : `${context}. The details are in the browser console.`,
+  );
 }
 
 /**
