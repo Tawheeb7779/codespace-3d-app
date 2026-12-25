@@ -57,6 +57,13 @@ binary, which stands in for the Data API. Without it that suite is skipped, and
 the run says so. Its project tables come from `supabase/migrations`, which
 differ from the hosted database.
 
+## Reading the hosted schema
+
+`scripts/neon/inspect-source.sql` returns the structure of the Supabase database
+as one JSON value, with counts and no personal data. The project tables on Neon
+are written from its answer, because the files in `supabase/migrations` are
+known to differ from it.
+
 ## Copying accounts
 
 ```bash
