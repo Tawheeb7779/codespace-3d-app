@@ -13,8 +13,9 @@ export default defineConfig({
     globals: true,
     // `scripts/` holds the standalone checks that ship with the repository —
     // their tests live beside them rather than under `src/`, which is the
-    // application.
-    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
+    // application. `server/` is the same. `tests/neon` needs a PostgreSQL
+    // server and runs separately, with `npm run test:neon`.
+    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'server/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/lib/**', 'src/stores/**'],

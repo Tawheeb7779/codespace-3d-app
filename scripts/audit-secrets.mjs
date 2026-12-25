@@ -46,7 +46,17 @@ const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|sql|md|html|css|yml|yaml|example|sh)
  * prefix, so the honest server-side spelling is untouched — the point is to
  * catch the rename, not to ban the variable.
  */
-const SERVER_ONLY = ['GEMINI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'GITHUB_CLIENT_SECRET'];
+const SERVER_ONLY = [
+  'GEMINI_API_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'GITHUB_CLIENT_SECRET',
+  'BETTER_AUTH_SECRET',
+  'AUTH_DATABASE_URL',
+  'AUTH_SMTP_URL',
+  'AUTH_GOOGLE_CLIENT_SECRET',
+  'AUTH_GITHUB_CLIENT_SECRET',
+  'MIGRATION_DATABASE_URL',
+];
 
 for (const file of walk(ROOT)) {
   if (!TEXT.test(file)) continue;
