@@ -43,7 +43,7 @@ export const CSP = [
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "frame-src 'self' blob:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.neon.tech https://api.github.com",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",

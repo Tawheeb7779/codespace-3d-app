@@ -1,6 +1,7 @@
 import { GithubClient, type GithubRequest, type GithubResponse } from '@/lib/github/client';
 import { GithubError } from '@/lib/github/errors';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { accessToken, invokeFunction, isCloudConfigured } from '@/lib/cloud';
+import { errorMessage } from '@/lib/utils';
 
 /**
  * How a GitHub request leaves the browser.
@@ -8,7 +9,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
  * Two transports, one client. Which one is active is a deployment property,
  * not a behavioural one: the Git logic above does not know or care.
  *
- *   `edge`   — the request goes to a Supabase Edge Function that holds the
+ *   `edge`   — the request goes to a server function that holds the
  *              credential server side. Nothing secret is in the browser. This
  *              is the only mode a deployed Forge should run.
  *
@@ -91,22 +92,17 @@ export function directTransport(projectId?: string): (r: GithubRequest) => Promi
 /** Route through the Edge Function, which holds the credential. */
 export function edgeTransport(projectId?: string): (r: GithubRequest) => Promise<GithubResponse> {
   return async (request) => {
-    if (!supabase) throw new GithubError('not-connected', 'Supabase is not configured.');
-    const { data } = await supabase.auth.getSession();
-    const accessToken = data.session?.access_token;
-    if (!accessToken) throw new GithubError('unauthorized', 'Your ElvoCode session has expired.');
+    if (!isCloudConfigured()) throw new GithubError('not-connected', 'There is no server to reach GitHub through.');
+    if (!(await accessToken())) throw new GithubError('unauthorized', 'Your ElvoCode session has expired.');
 
-    const { data: result, error } = await supabase.functions.invoke<{
+    const result = await invokeFunction<{
       status: number;
       headers: Record<string, string | null>;
       body: unknown;
-    }>('github-proxy', {
-      body: { ...request, projectId },
+    }>('github-proxy', { ...request, projectId }).catch((error: unknown) => {
+      throw new GithubError('network', errorMessage(error) || 'The GitHub proxy did not respond.');
     });
-
-    if (error || !result) {
-      throw new GithubError('network', error?.message || 'The GitHub proxy did not respond.');
-    }
+    if (!result) throw new GithubError('network', 'The GitHub proxy did not respond.');
     return {
       status: result.status,
       headers: { get: (name) => result.headers?.[name.toLowerCase()] ?? null },
@@ -116,7 +112,7 @@ export function edgeTransport(projectId?: string): (r: GithubRequest) => Promise
 }
 
 export function transportMode(): TransportMode {
-  if (isSupabaseConfigured) return 'edge';
+  if (isCloudConfigured()) return 'edge';
   return hasLocalToken() ? 'direct' : 'none';
 }
 

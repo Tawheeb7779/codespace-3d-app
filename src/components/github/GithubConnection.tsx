@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/Primitives';
 import { useGithubStore } from '@/stores/githubStore';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isCloudConfigured } from '@/lib/cloud';
 import { toast } from '@/stores/toastStore';
 import { errorMessage } from '@/lib/utils';
 
@@ -110,7 +110,7 @@ export function GithubConnection({ compact = false }: { compact?: boolean }) {
               {account.login}
             </p>
             <p className="truncate text-sm text-ink-faint">
-              {isSupabaseConfigured
+              {isCloudConfigured()
                 ? 'Credential held server side'
                 : 'Token held in this tab only'}
               {scopes.length ? ` · ${scopes.join(', ')}` : ''}
@@ -153,7 +153,7 @@ export function GithubConnection({ compact = false }: { compact?: boolean }) {
         </p>
       )}
 
-      {isSupabaseConfigured ? (
+      {isCloudConfigured() ? (
         <>
           <Button variant="primary" loading={busy} onClick={() => void connectOAuth()}>
             <Github aria-hidden className="h-3.5 w-3.5" />
@@ -171,7 +171,7 @@ export function GithubConnection({ compact = false }: { compact?: boolean }) {
             There is no ElvoCode server in local mode, so GitHub is reached directly from this tab with
             a token you supply. It is kept in <code>sessionStorage</code> for this tab only — never
             written to disk, never put in a URL, and not available to project code or the assistant.
-            Deploy with Supabase configured to move the credential server side.
+            Deploy with a shared backend to move the credential server side.
           </p>
           <Input
             label="Personal access token"

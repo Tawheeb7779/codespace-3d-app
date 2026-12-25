@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { neonSelected } from '@/lib/neon';
 
 /**
  * Supabase is optional. When the two public env vars are absent the whole app
@@ -112,8 +113,10 @@ export function resolveSupabaseConfig(
   return { ...base, ok: true, reason: 'configured', detail: 'Supabase is configured.' };
 }
 
+// A deployment is on one backend. With Neon chosen this client is never made,
+// or it would claim the sign-in callback and hold a second session.
 const config = resolveSupabaseConfig(
-  import.meta.env.VITE_SUPABASE_URL,
+  neonSelected ? undefined : import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_ANON_KEY,
 );
 

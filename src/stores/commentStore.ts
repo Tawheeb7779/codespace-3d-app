@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import { database, realtime } from '@/lib/cloud';
 import {
   addComment,
   deleteComment,
@@ -127,7 +127,7 @@ export const useCommentStore = create<CommentState>()((set, get) => ({
 
     set({ projectId, loading: true, fault: null, comments: [], live: false });
 
-    if (!supabase) {
+    if (!database()) {
       const fault = unconfiguredFault();
       settled.set(projectId, fault);
       set({ loading: false, fault });
@@ -155,7 +155,9 @@ export const useCommentStore = create<CommentState>()((set, get) => ({
      * name is not in it — the row is merged over what is already known, and a
      * name that was never known shows as "Someone" rather than as a guess.
      */
-    channel = supabase
+    const live = realtime();
+    if (!live) return;
+    channel = live
       .channel(`comments:${projectId}`)
       .on(
         'postgres_changes',

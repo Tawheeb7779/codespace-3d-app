@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/cloud';
 
 /**
  * Which side of the wire refused a row.
@@ -43,7 +43,7 @@ function deniedOutright(message: string): boolean {
  * `auth.uid()` equals it, so the presence of that row *is* the answer.
  */
 export async function probeIdentity(
-  client: Pick<SupabaseClient, 'from'>,
+  client: Pick<Database, 'from'>,
   sessionUserId: string,
 ): Promise<IdentityFinding> {
   try {

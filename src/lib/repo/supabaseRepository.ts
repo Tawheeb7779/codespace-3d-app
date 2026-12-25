@@ -1,4 +1,4 @@
-import { requireSupabase, supabaseHost } from '@/lib/supabase';
+import { cloudHost, cloudSession, requireDatabase } from '@/lib/cloud';
 import {
   classifyDatabaseError,
   describeDatabaseError,
@@ -257,7 +257,7 @@ function assertLoaded(paths: string[], project: { id: string; name: string }): v
     `${project.name} came back with no files. The database returned the project but none of ` +
       'its rows, which is what a row level security policy does when it refuses a read — ' +
       `check the \`project_files\` SELECT policy for project ${project.id} on ` +
-      `${supabaseHost()}. Nothing has been changed or lost by this; the rows were simply ` +
+      `${cloudHost()}. Nothing has been changed or lost by this; the rows were simply ` +
       'not returned.',
   );
 }
@@ -266,7 +266,7 @@ export const supabaseRepository: ProjectRepository = {
   kind: 'supabase',
 
   async listProjects() {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('projects')
       .select('*')
@@ -276,7 +276,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async getProject(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client.from('projects').select('*').eq('id', id).maybeSingle();
     if (error) fail('Could not load project', error);
     if (!data) return null;
@@ -304,9 +304,9 @@ export const supabaseRepository: ProjectRepository = {
    * client ends up asking the database to create a row for somebody else.
    */
   async createProject(project) {
-    const client = requireSupabase();
-    const { data: session } = await client.auth.getSession();
-    const ownerId = session.session?.user?.id;
+    const client = requireDatabase();
+    const session = await cloudSession();
+    const ownerId = session?.user?.id;
     if (!ownerId) {
       throw new Error('Your session has expired. Sign in again to create a project.');
     }
@@ -338,13 +338,13 @@ export const supabaseRepository: ProjectRepository = {
         // client is self-consistent; PostgREST reads the role and subject from
         // the token itself, and those are what the policy is evaluated against.
         const claims = summariseSession(
-          describeSession(session.session, supabaseHost()),
+          describeSession(session, cloudHost()),
         );
         throw new Error(
           `Could not create project. ${describeRowPolicyRefusal({
             sessionUserId: ownerId,
             rowOwnerId: ownerId,
-            host: supabaseHost(),
+            host: cloudHost(),
           })} ${claims} ${finding.detail} — ${error.message} (${error.code})`,
         );
       }
@@ -364,7 +364,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async updateProject(id, patch) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (patch.name !== undefined) row.name = patch.name;
     if (patch.description !== undefined) row.description = patch.description;
@@ -387,7 +387,7 @@ export const supabaseRepository: ProjectRepository = {
    * which keeps a failed earlier save from stranding a row forever.
    */
   async saveFiles(id, files, dirs, changed) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data: existing, error: readError } = await client
       .from('project_files')
       .select('path')
@@ -451,7 +451,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async deleteProject(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     // project_files and project_vcs cascade from the projects row.
     const { data, error } = await client.from('projects').delete().eq('id', id).select('id');
     if (error) fail('Could not delete project', error);
@@ -459,7 +459,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async loadVcs(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_vcs')
       .select('snapshot')
@@ -470,7 +470,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async saveVcs(id, repo) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client
       .from('project_vcs')
       .upsert({ project_id: id, snapshot: repo, updated_at: new Date().toISOString() });
@@ -485,7 +485,7 @@ export const supabaseRepository: ProjectRepository = {
    * than shared configuration.
    */
   async loadRemote(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_remotes')
       .select('owner, repo, repo_id, default_branch, branch, last_fetched_sha, last_synced_sha, last_fetched_at, tracking')
@@ -517,7 +517,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async saveRemote(id, remote) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client.from('project_remotes').upsert({
       project_id: id,
       provider: remote.provider,
@@ -541,7 +541,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async clearRemote(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client.from('project_remotes').delete().eq('project_id', id);
     if (error) fail('Could not disconnect the repository', error);
   },
@@ -553,7 +553,7 @@ export const supabaseRepository: ProjectRepository = {
   // rejected by Postgres, not by this file.
 
   async listMembers(projectId) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_members')
       /*
@@ -575,7 +575,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async roleFor(projectId, userId) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_members')
       .select('role')
@@ -587,7 +587,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async addMember(member) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client.from('project_members').insert({
       project_id: member.projectId,
       user_id: member.userId,
@@ -598,7 +598,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async setMemberRole(projectId, userId, role) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_members')
       .update({ role })
@@ -610,7 +610,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async removeMember(projectId, userId) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_members')
       .delete()
@@ -624,7 +624,7 @@ export const supabaseRepository: ProjectRepository = {
   // -- Invitations ----------------------------------------------------------
 
   async listInvitations(projectId) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_invitations')
       .select('id, project_id, email, role, invited_by, created_at, expires_at, accepted_at, revoked_at')
@@ -635,7 +635,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async createInvitation({ projectId, tokenHash, email, role, invitedBy }) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_invitations')
       .insert({
@@ -653,7 +653,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async revokeInvitation(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_invitations')
       .update({ revoked_at: new Date().toISOString() })
@@ -664,7 +664,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async acceptInvitation(rawToken) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     // A SECURITY DEFINER function: the caller is not a member yet, so no
     // policy could let them read the invitation or create their membership.
     const { data, error } = await client.rpc('accept_project_invitation', {
@@ -680,7 +680,7 @@ export const supabaseRepository: ProjectRepository = {
   // -- Activity -------------------------------------------------------------
 
   async listActivity(projectId, limit) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('project_activity')
       .select('id, project_id, actor_id, action, detail, created_at, profiles (display_name)')
@@ -692,7 +692,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async recordActivity(event) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client.from('project_activity').insert({
       project_id: event.projectId,
       actor_id: event.actorId,
@@ -706,7 +706,7 @@ export const supabaseRepository: ProjectRepository = {
   // -- Workspaces -----------------------------------------------------------
 
   async listWorkspaces() {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { data, error } = await client
       .from('workspaces')
       .select('*')
@@ -716,7 +716,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async saveWorkspace(workspace) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client.from('workspaces').upsert({
       id: workspace.id,
       owner_id: workspace.ownerId,
@@ -731,7 +731,7 @@ export const supabaseRepository: ProjectRepository = {
   },
 
   async deleteWorkspace(id) {
-    const client = requireSupabase();
+    const client = requireDatabase();
     const { error } = await client.from('workspaces').delete().eq('id', id);
     if (error) fail('Could not delete the workspace', error);
   },

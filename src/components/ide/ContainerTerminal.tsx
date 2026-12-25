@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useFileStore } from '@/stores/fileStore';
 import { useMonacoTheme } from '@/hooks/useTheme';
-import { supabase } from '@/lib/supabase';
+import { accessToken } from '@/lib/cloud';
 import {
   ContainerTerminal as ContainerTerminalClient,
   gatewayUrl,
@@ -65,12 +65,8 @@ function safeFit(entry: Live) {
   }
 }
 
-/** The user's Supabase access token, read fresh for every attempt. */
-async function currentToken(): Promise<string | null> {
-  if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
-}
+/** The signed-in person's token, read fresh for every attempt. */
+const currentToken = accessToken;
 
 /**
  * Open a discovered port in a new tab.

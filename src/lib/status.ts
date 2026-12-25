@@ -1,4 +1,4 @@
-import { functionUrl, isSupabaseConfigured, supabaseHost } from '@/lib/supabase';
+import { cloudHost, cloudKind, functionHeaders, functionUrl, isCloudConfigured } from '@/lib/cloud';
 import { containerTerminalAvailable } from '@/lib/terminal/containerClient';
 
 /**
@@ -52,11 +52,14 @@ function withDeadline(url: string, init: RequestInit = {}): Promise<Response> {
   return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
 }
 
-const anonKey = () => import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? '';
-const projectOrigin = () => {
-  const url = functionUrl('ai-proxy');
-  return url ? url.replace(/\/functions\/v1\/.*$/, '') : null;
-};
+/** Where each service answers on the backend this deployment has. */
+function endpoints(): { auth: string; database: string } {
+  if (cloudKind() === 'neon') {
+    return { auth: '/api/auth/ok', database: `${import.meta.env.VITE_NEON_DATA_API_URL?.trim().replace(/\/+$/, '')}/` };
+  }
+  const project = functionUrl('ai-proxy')?.replace(/\/functions\/v1\/.*$/, '');
+  return { auth: `${project}/auth/v1/health`, database: `${project}/rest/v1/` };
+}
 
 /** The site itself: if this runs at all, the build was served and started. */
 export async function checkSite(): Promise<CheckResult> {
@@ -70,17 +73,17 @@ export async function checkSite(): Promise<CheckResult> {
 }
 
 export async function checkAuth(): Promise<CheckResult> {
-  const base = { id: 'auth', name: 'Authentication', probe: `${supabaseHost()} /auth/v1/health` };
-  if (!isSupabaseConfigured) {
+  const base = { id: 'auth', name: 'Authentication', probe: cloudKind() === 'neon' ? 'this site, /api/auth' : `${cloudHost()} /auth/v1/health` };
+  if (!isCloudConfigured()) {
     return {
       ...base,
       health: 'not-configured',
-      detail: 'This deployment has no Supabase credentials, so accounts run locally in your browser.',
+      detail: 'This deployment has no shared backend, so accounts run locally in your browser.',
     };
   }
   try {
     const { response, ms } = await timed(() =>
-      withDeadline(`${projectOrigin()}/auth/v1/health`, { headers: { apikey: anonKey() } }),
+      withDeadline(endpoints().auth, { headers: functionHeaders() }),
     );
     if (!response.ok) {
       return { ...base, health: 'degraded', ms, detail: `The service answered ${response.status}.` };
@@ -92,8 +95,8 @@ export async function checkAuth(): Promise<CheckResult> {
 }
 
 export async function checkDatabase(): Promise<CheckResult> {
-  const base = { id: 'database', name: 'Database', probe: `${supabaseHost()} /rest/v1/` };
-  if (!isSupabaseConfigured) {
+  const base = { id: 'database', name: 'Database', probe: `${cloudHost()} /rest/v1/` };
+  if (!isCloudConfigured()) {
     return {
       ...base,
       health: 'not-configured',
@@ -102,7 +105,7 @@ export async function checkDatabase(): Promise<CheckResult> {
   }
   try {
     const { response, ms } = await timed(() =>
-      withDeadline(`${projectOrigin()}/rest/v1/`, { headers: { apikey: anonKey() } }),
+      withDeadline(endpoints().database, { headers: functionHeaders() }),
     );
     // 401 and 404 are still answers from a live API. Only a request that never
     // completes means the database layer is unreachable.
@@ -137,7 +140,7 @@ export async function checkAssistant(): Promise<CheckResult> {
     const { response, ms } = await timed(() =>
       withDeadline(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', apikey: anonKey() },
+        headers: { 'content-type': 'application/json', ...functionHeaders() },
         body: '{}',
       }),
     );
@@ -176,7 +179,7 @@ export async function checkGithub(): Promise<CheckResult> {
     const { response, ms } = await timed(() =>
       withDeadline(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', apikey: anonKey() },
+        headers: { 'content-type': 'application/json', ...functionHeaders() },
         body: '{}',
       }),
     );

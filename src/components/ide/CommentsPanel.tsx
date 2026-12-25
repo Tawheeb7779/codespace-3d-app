@@ -430,8 +430,11 @@ export function CommentsPanel() {
       </div>
 
       {!live && !loading && !fault && (
-        <p className="border-b border-caution/40 bg-caution/5 px-2.5 py-1 text-sm text-caution">
-          <span>Not receiving live updates. This list may be behind.</span>
+        <p className="flex items-center gap-2 border-b border-caution/40 bg-caution/5 px-2.5 py-1 text-sm text-caution">
+          <span className="min-w-0 flex-1">Not receiving live updates. This list may be behind.</span>
+          <Button size="xs" variant="ghost" onClick={() => void recheck()}>
+            Refresh
+          </Button>
         </p>
       )}
 

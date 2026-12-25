@@ -39,6 +39,24 @@ any of this yet.
 When the Data API is enabled later, leave **default grants off**. They let
 every signed-in person write to every table in `public`.
 
+## Putting a deployment on this backend
+
+Set `VITE_NEON_DATA_API_URL` to the Data API address and build. The Supabase
+settings are then ignored, so a deployment is on one or the other. Set it for
+Preview only.
+
+Editing the same file together, presence and live comment updates have no
+replacement yet and say so. Editing alone, saving, comments and invitations do
+not need them.
+
+## Testing the whole application
+
+`npm run test:neon` also drives the built application in Chromium when
+`POSTGREST_BIN` names a [PostgREST](https://github.com/PostgREST/postgrest/releases)
+binary, which stands in for the Data API. Without it that suite is skipped, and
+the run says so. Its project tables come from `supabase/migrations`, which
+differ from the hosted database.
+
 ## Copying accounts
 
 ```bash

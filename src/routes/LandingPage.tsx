@@ -24,7 +24,7 @@ import { SiteHeader } from '@/components/marketing/SiteHeader';
 import { FAQ } from '@/content/faq';
 import { Badge } from '@/components/ui/Primitives';
 
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isCloudConfigured } from '@/lib/cloud';
 import { useAuthStore } from '@/stores/authStore';
 
 // Monaco is ~3 MB. Keeping the demo editor behind a lazy boundary keeps it out
@@ -142,9 +142,9 @@ export default function LandingPage() {
                   </Button>
                 </a>
               </div>
-              {!isSupabaseConfigured && (
+              {!isCloudConfigured() && (
                 <p className="mt-5 text-sm text-ink-faint">
-                  This deployment has no Supabase credentials, so it runs in Local Development Mode.
+                  This deployment has no shared backend, so it runs in Local Development Mode.
                   Projects are stored in this browser.
                 </p>
               )}

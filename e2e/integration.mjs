@@ -144,7 +144,7 @@ try {
     await page.waitForTimeout(900);
 
     const text = await page.locator('aside').first().innerText();
-    if (!/Supabase/.test(text)) {
+    if (!/shared backend/.test(text)) {
       throw new Error(`the panel does not explain why inviting is unavailable: ${text.slice(0, 300)}`);
     }
     const invite = page.getByRole('button', { name: 'Invite someone' });

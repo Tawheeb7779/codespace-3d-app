@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useFileStore } from '@/stores/fileStore';
 import { useEditorStore } from '@/stores/editorStore';
 import { useDbStore } from '@/stores/dbStore';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isCloudConfigured } from '@/lib/cloud';
 import { parseSchema, relationshipsIn, type Table } from '@/lib/db/schema';
 import { DEFAULT_LIMIT, describeQuery } from '@/lib/db/query';
 import { cx } from '@/lib/utils';
@@ -212,11 +212,11 @@ export function DatabasePanel() {
 
         {tab === 'query' && (
           <div className="p-2.5">
-            {!isSupabaseConfigured ? (
+            {!isCloudConfigured() ? (
               <EmptyState
                 icon={<Database className="h-4 w-4" />}
                 title="No database configured"
-                description="Queries run against a Supabase project. In local development mode there is no database to query."
+                description="Queries run against the project's shared database. In local development mode there is no database to query."
               />
             ) : (
               <>

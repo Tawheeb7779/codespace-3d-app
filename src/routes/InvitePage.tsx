@@ -100,7 +100,9 @@ export default function InvitePage() {
               variant="primary"
               className="mt-4"
               onClick={() =>
-                navigate(`/signin?next=${encodeURIComponent(`/invite${window.location.hash}`)}`)
+                // In router state, not the address: the token must not reach a
+                // server, and a query string would send it to one on reload.
+                navigate('/signin', { state: { from: `/invite${window.location.hash}` } })
               }
             >
               Sign in

@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
+    "@supabase/postgrest-js": "1.21.4",
     "@supabase/supabase-js": "^2.57.4",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",

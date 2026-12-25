@@ -18,7 +18,7 @@ import { reloadInto, useAuthStore } from '@/stores/authStore';
 import { toast } from '@/stores/toastStore';
 import { chordFromEvent, formatChord } from '@/hooks/useKeyboardShortcuts';
 import { useIsMobile } from '@/hooks/useMediaQuery';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { cloudKind, isCloudConfigured } from '@/lib/cloud';
 import { persistenceStatus } from '@/lib/idb';
 import { cx, errorMessage } from '@/lib/utils';
 
@@ -579,9 +579,11 @@ export default function SettingsPage() {
                   <div className="flex justify-between gap-4">
                     <dt className="text-ink-muted">Backend</dt>
                     <dd className="text-ink">
-                      {localMode || !isSupabaseConfigured
+                      {localMode || !isCloudConfigured()
                         ? 'IndexedDB (this browser)'
-                        : 'Supabase Postgres'}
+                        : cloudKind() === 'neon'
+                          ? 'Neon Postgres'
+                          : 'Supabase Postgres'}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4">
@@ -597,7 +599,7 @@ export default function SettingsPage() {
                     this session only. Export anything you want to keep.
                   </p>
                 )}
-                {!isSupabaseConfigured && (
+                {!isCloudConfigured() && (
                   <p className="text-sm text-ink-faint">
                     Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to sync projects to Postgres
                     and enable sharing. See the README.

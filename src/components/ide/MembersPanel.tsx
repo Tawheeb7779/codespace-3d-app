@@ -11,7 +11,7 @@ import { useMemberStore } from '@/stores/memberStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { toast } from '@/stores/toastStore';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, capabilitiesFor } from '@/lib/permissions';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isCloudConfigured } from '@/lib/cloud';
 import { invitationState } from '@/lib/invitations';
 import { errorMessage, formatTimeAgo } from '@/lib/utils';
 import type { MemberRole, ProjectVisibility } from '@/types';
@@ -57,7 +57,7 @@ export function MembersPanel() {
   const leave = useMemberStore((s) => s.leave);
 
   const capabilities = capabilitiesFor(role);
-  const cloud = isSupabaseConfigured && !localMode;
+  const cloud = isCloudConfigured() && !localMode;
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -211,7 +211,7 @@ export function MembersPanel() {
 
           {!cloud && (
             <p className="px-2.5 pb-2 text-sm text-ink-faint">
-              Sharing needs a Supabase project. Local Development Mode has a single account, so
+              Sharing needs a shared backend. Local Development Mode has a single account, so
               there is nobody to invite.
             </p>
           )}

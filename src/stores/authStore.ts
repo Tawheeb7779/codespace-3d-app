@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
+import { isNeonConfigured } from '@/lib/neon';
+import { isCloudConfigured } from '@/lib/cloud';
+import { betterAuth } from '@/lib/auth/betterAuth';
+import { supabaseAuth } from '@/lib/auth/supabaseAuth';
+import type { AuthBackend } from '@/lib/auth/backend';
 import { idbGet, idbSet, idbDelete } from '@/lib/idb';
 import { errorMessage, uid } from '@/lib/utils';
 import type { AuthUser } from '@/types';
@@ -7,11 +12,17 @@ import type { AuthUser } from '@/types';
 /**
  * Authentication.
  *
- * With Supabase configured this wraps Supabase Auth (email/password plus Google
- * and GitHub OAuth). Without it the app runs in Local Development Mode: a
+ * With a shared backend configured this wraps its accounts: Better Auth on Neon,
+ * or Supabase Auth (email/password plus Google and GitHub). Without one the app runs in Local Development Mode: a
  * local-only account is created on demand and everything persists to IndexedDB.
  * The mode is surfaced in the UI so nobody mistakes local data for cloud data.
  */
+
+/** Whoever holds the accounts here, or null in Local Development Mode. */
+export function authBackend(): AuthBackend | null {
+  if (isNeonConfigured) return betterAuth;
+  return supabase ? supabaseAuth : null;
+}
 
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
 
@@ -23,6 +34,7 @@ export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
  * user. The host itself is in every request the browser already makes.
  */
 function authHost(): string {
+  if (isNeonConfigured) return window.location.host;
   try {
     return new URL(String(import.meta.env.VITE_SUPABASE_URL)).host;
   } catch {
@@ -62,7 +74,9 @@ export function authErrorMessage(error: unknown): string {
   if (!isUnreachable(error)) return errorMessage(error);
   return (
     `Could not reach the authentication service at ${authHost()}. ` +
-    'Check your network connection, and the Supabase URL this deployment points at.'
+    (isNeonConfigured
+      ? 'Check your network connection, then try again.'
+      : 'Check your network connection, and the Supabase URL this deployment points at.')
   );
 }
 
@@ -70,7 +84,9 @@ interface AuthState {
   status: AuthStatus;
   user: AuthUser | null;
   error: string | null;
-  /** True when running without Supabase. */
+  /** The last sign-in was refused only because the address is unconfirmed. */
+  unconfirmed: string | null;
+  /** True when running without a shared backend. */
   localMode: boolean;
   busy: boolean;
   initialize: () => Promise<void>;
@@ -86,28 +102,6 @@ interface AuthState {
 const LOCAL_ACCOUNT_KEY = 'local-account';
 /** Whether that account currently has an active session. */
 const LOCAL_SESSION_KEY = 'local-session';
-
-function fromSupabaseUser(user: {
-  id: string;
-  email?: string;
-  user_metadata?: Record<string, unknown>;
-  app_metadata?: Record<string, unknown>;
-}): AuthUser {
-  const meta = user.user_metadata ?? {};
-  const provider = (user.app_metadata?.provider as string) ?? 'email';
-  return {
-    id: user.id,
-    email: user.email ?? '',
-    displayName:
-      (meta.full_name as string) ||
-      (meta.name as string) ||
-      (meta.user_name as string) ||
-      user.email?.split('@')[0] ||
-      'Developer',
-    avatarUrl: (meta.avatar_url as string) ?? null,
-    provider: provider === 'google' || provider === 'github' ? provider : 'email',
-  };
-}
 
 /**
  * Leave the single-page app and load `path` fresh.
@@ -132,7 +126,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   status: 'loading',
   user: null,
   error: null,
-  localMode: !isSupabaseConfigured,
+  unconfirmed: null,
+  localMode: !isCloudConfigured(),
   busy: false,
 
   async initialize() {
@@ -140,7 +135,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     // flight, a late result must not overwrite the newer, real session.
     const stillRestoring = () => get().status === 'loading';
 
-    if (!supabase) {
+    const backend = authBackend();
+    if (!backend) {
       const active = await idbGet<boolean>('kv', LOCAL_SESSION_KEY);
       const account = active ? await idbGet<AuthUser>('kv', LOCAL_ACCOUNT_KEY) : null;
       if (!stillRestoring()) return;
@@ -152,12 +148,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       return;
     }
     try {
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      const user = data.session?.user ? fromSupabaseUser(data.session.user) : null;
+      const user = await backend.restore();
       if (stillRestoring()) set({ user, status: user ? 'authenticated' : 'anonymous' });
-      supabase.auth.onAuthStateChange((_event, session) => {
-        const next = session?.user ? fromSupabaseUser(session.user) : null;
+      backend.watch((next) => {
         const previous = get().user;
         set({ user: next, status: next ? 'authenticated' : 'anonymous' });
         // A different person now holds this tab. Projects, workspaces, open
@@ -177,23 +170,20 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       set({ error: invalid });
       throw new Error(invalid);
     }
-    if (!supabase) {
+    const backend = authBackend();
+    if (!backend) {
       await get().signInLocally(displayName || email.split('@')[0]);
       return;
     }
     set({ busy: true, error: null });
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
+      const user = await backend.signUp(
+        email.trim(),
         password,
-        options: { data: { full_name: displayName.trim() || email.split('@')[0] } },
-      });
-      if (error) throw error;
-      if (data.user && !data.session) {
-        set({ error: 'Check your inbox to confirm this address, then sign in.' });
-        return;
-      }
-      if (data.user) set({ user: fromSupabaseUser(data.user), status: 'authenticated' });
+        displayName.trim() || email.split('@')[0],
+      );
+      if (user) set({ user, status: 'authenticated' });
+      else set({ error: 'Check your inbox to confirm this address, then sign in.' });
     } catch (error) {
       set({ error: authErrorMessage(error) });
       throw error;
@@ -208,19 +198,18 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       set({ error: invalid });
       throw new Error(invalid);
     }
-    if (!supabase) {
+    const backend = authBackend();
+    if (!backend) {
       await get().signInLocally(email.split('@')[0]);
       return;
     }
-    set({ busy: true, error: null });
+    set({ busy: true, error: null, unconfirmed: null });
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (error) throw error;
-      set({ user: fromSupabaseUser(data.user), status: 'authenticated' });
+      const user = await backend.signIn(email.trim(), password);
+      set({ user, status: 'authenticated' });
     } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === 'EMAIL_NOT_VERIFIED') set({ unconfirmed: email.trim() });
       set({ error: authErrorMessage(error) });
       throw error;
     } finally {
@@ -229,19 +218,15 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   async signInWithOAuth(provider) {
-    if (!supabase) {
-      const message =
-        'OAuth needs Supabase. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or continue in Local Development Mode.';
+    const backend = authBackend();
+    if (!backend) {
+      const message = 'Signing in with a provider needs a shared backend. Continue in Local Development Mode.';
       set({ error: message });
       throw new Error(message);
     }
     set({ busy: true, error: null });
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: `${window.location.origin}/auth/callback` },
-      });
-      if (error) throw error;
+      await backend.startOAuth(provider);
       // The browser navigates away; state is restored by initialize() on return.
     } catch (error) {
       set({ error: authErrorMessage(error), busy: false });
@@ -279,9 +264,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       if (user?.provider === 'local') {
         // Keep the account record so its projects keep an owner; end the session only.
         await idbDelete('kv', LOCAL_SESSION_KEY);
-      } else if (supabase) {
-        const { error } = await supabase.auth.signOut();
-        if (error) throw error;
+      } else {
+        await authBackend()?.signOut();
       }
       set({ user: null, status: 'anonymous', error: null });
     } catch (error) {
@@ -292,5 +276,5 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
   },
 
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, unconfirmed: null }),
 }));

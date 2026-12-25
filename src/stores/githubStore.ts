@@ -8,7 +8,7 @@ import {
   type TransportMode,
 } from '@/lib/github/gateway';
 import type { GithubAccount, GithubBranch, GithubRepo, RateLimit } from '@/lib/github/types';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invokeFunction, isCloudConfigured } from '@/lib/cloud';
 import { errorMessage } from '@/lib/utils';
 
 /**
@@ -56,12 +56,12 @@ interface GithubState {
 }
 
 async function invokeOAuth<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
-  if (!supabase) throw new GithubError('not-connected', 'Supabase is not configured.');
-  const { data, error } = await supabase.functions.invoke<T>('github-oauth', {
-    body: { action, ...payload },
-  });
-  if (error) throw new GithubError('network', error.message || 'GitHub sign-in failed.');
-  return data as T;
+  if (!isCloudConfigured()) throw new GithubError('not-connected', 'There is no server to hold a GitHub connection.');
+  try {
+    return await invokeFunction<T>('github-oauth', { action, ...payload });
+  } catch (error) {
+    throw new GithubError('network', errorMessage(error) || 'GitHub sign-in failed.');
+  }
 }
 
 export const useGithubStore = create<GithubState>()((set, get) => ({
@@ -82,7 +82,7 @@ export const useGithubStore = create<GithubState>()((set, get) => ({
   async refreshConnection() {
     set({ status: 'checking', error: null, mode: transportMode() });
     try {
-      if (isSupabaseConfigured) {
+      if (isCloudConfigured()) {
         const { connection } = await invokeOAuth<{
           connection: {
             github_login: string;
@@ -137,7 +137,7 @@ export const useGithubStore = create<GithubState>()((set, get) => ({
   },
 
   async connectWithToken(token) {
-    if (isSupabaseConfigured) {
+    if (isCloudConfigured()) {
       throw new GithubError(
         'forbidden',
         'This deployment connects GitHub through its server. Use "Connect GitHub" instead of a token.',
@@ -168,7 +168,7 @@ export const useGithubStore = create<GithubState>()((set, get) => ({
   async disconnect() {
     set({ error: null });
     try {
-      if (isSupabaseConfigured) await invokeOAuth('disconnect');
+      if (isCloudConfigured()) await invokeOAuth('disconnect');
       else writeLocalToken('');
       set({ status: 'disconnected', account: null, scopes: [], repos: [], rateLimit: null });
     } catch (error) {

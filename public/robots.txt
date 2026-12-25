@@ -23,6 +23,9 @@ Disallow: /dashboard
 Disallow: /project/
 Disallow: /settings
 Disallow: /auth/
+Disallow: /api/
+Disallow: /forgot-password
+Disallow: /reset-password
 Disallow: /invite
 
 Sitemap: https://www.elvocode.com/sitemap.xml

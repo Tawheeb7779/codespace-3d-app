@@ -11,7 +11,7 @@ import { useEditorStore } from '@/stores/editorStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useCollabStore } from '@/stores/collabStore';
-import { supabase } from '@/lib/supabase';
+import { realtime } from '@/lib/cloud';
 import { useMonacoTheme } from '@/hooks/useTheme';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import { Spinner } from '@/components/ui/Primitives';
@@ -222,7 +222,8 @@ export function CodeEditor({ path, readOnly }: { path: string; readOnly: boolean
    * a remote edit is written to the store exactly as a local one is.
    */
   useEffect(() => {
-    if (!collabEnabled || !projectId || !user || !supabase || readOnly) return;
+    const client = realtime();
+    if (!collabEnabled || !projectId || !user || !client || readOnly) return;
     const instance = editorRef.current;
     const model = instance?.getModel();
     if (!instance || !model) return;
@@ -238,8 +239,6 @@ export function CodeEditor({ path, readOnly }: { path: string; readOnly: boolean
      */
     let cancelled = false;
     let handle: { destroy: () => void } | null = null;
-    // Narrowed here so the closure below carries a client rather than a maybe.
-    const client = supabase;
 
     void import('@/lib/collab/editorBinding').then(({ bindSharedDocument }) => {
       if (cancelled || instance.getModel() !== model) return;

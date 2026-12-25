@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { database } from '@/lib/cloud';
 import {
   CommentsUnavailable,
   commentsError,
@@ -126,8 +126,9 @@ const SELECT =
 const MAX_COMMENTS = 500;
 
 export async function listComments(projectId: string): Promise<Comment[]> {
-  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
-  const { data, error } = await supabase
+  const db = database();
+  if (!db) throw new CommentsUnavailable(unconfiguredFault());
+  const { data, error } = await db
     .from('project_comments')
     .select(SELECT)
     .eq('project_id', projectId)
@@ -148,11 +149,12 @@ export interface NewComment {
 }
 
 export async function addComment(input: NewComment): Promise<Comment> {
-  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
+  const db = database();
+  if (!db) throw new CommentsUnavailable(unconfiguredFault());
   const body = input.body.trim();
   if (!body) throw new Error('A comment needs something in it.');
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('project_comments')
     .insert({
       project_id: input.projectId,
@@ -172,10 +174,11 @@ export async function addComment(input: NewComment): Promise<Comment> {
 }
 
 export async function editComment(id: string, body: string): Promise<void> {
-  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
+  const db = database();
+  if (!db) throw new CommentsUnavailable(unconfiguredFault());
   const clean = body.trim();
   if (!clean) throw new Error('A comment needs something in it.');
-  const { error } = await supabase
+  const { error } = await db
     .from('project_comments')
     .update({ body: clean.slice(0, 4000) })
     .eq('id', id);
@@ -190,8 +193,9 @@ export async function editComment(id: string, body: string): Promise<void> {
  * hole in it.
  */
 export async function setResolved(id: string, resolverId: string, resolved: boolean): Promise<void> {
-  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
-  const { error } = await supabase
+  const db = database();
+  if (!db) throw new CommentsUnavailable(unconfiguredFault());
+  const { error } = await db
     .from('project_comments')
     .update(
       resolved
@@ -203,8 +207,9 @@ export async function setResolved(id: string, resolverId: string, resolved: bool
 }
 
 export async function deleteComment(id: string): Promise<void> {
-  if (!supabase) throw new CommentsUnavailable(unconfiguredFault());
-  const { error } = await supabase.from('project_comments').delete().eq('id', id);
+  const db = database();
+  if (!db) throw new CommentsUnavailable(unconfiguredFault());
+  const { error } = await db.from('project_comments').delete().eq('id', id);
   if (error) throw commentsError(error);
 }
 

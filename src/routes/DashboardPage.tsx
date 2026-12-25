@@ -33,7 +33,7 @@ import { reloadInto, useAuthStore } from '@/stores/authStore';
 import { toast } from '@/stores/toastStore';
 import type { ProjectMeta } from '@/types';
 import { cx, errorMessage, formatTimeAgo } from '@/lib/utils';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isCloudConfigured } from '@/lib/cloud';
 import { Wordmark } from '@/components/ui/Wordmark';
 import { useIsTouch } from '@/hooks/useMediaQuery';
 
@@ -306,7 +306,7 @@ export default function DashboardPage() {
         </Link>
 
         {localMode && <Badge tone="caution">Local Mode</Badge>}
-        {isSupabaseConfigured && !localMode && <Badge tone="positive">Cloud</Badge>}
+        {isCloudConfigured() && !localMode && <Badge tone="positive">Cloud</Badge>}
 
         <div className="ml-auto flex items-center gap-2">
           <IconLink to="/settings" label="Settings" icon={<Settings className="h-3.5 w-3.5" />} />

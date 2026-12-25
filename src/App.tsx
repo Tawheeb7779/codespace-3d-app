@@ -15,6 +15,12 @@ const DashboardPage = lazy(() => import('@/routes/DashboardPage'));
 const WorkspacePage = lazy(() => import('@/routes/WorkspacePage'));
 const SettingsPage = lazy(() => import('@/routes/SettingsPage'));
 const GithubCallbackPage = lazy(() => import('@/routes/GithubCallbackPage'));
+const ForgotPasswordPage = lazy(() =>
+  import('@/routes/RecoveryPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/routes/RecoveryPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
 const InvitePage = lazy(() => import('@/routes/InvitePage'));
 
 // The public pages are text. They are lazy for the same reason the IDE is —
@@ -79,6 +85,8 @@ export default function App() {
           <Route path="/support" element={<SupportPage />} />
           <Route path="/signin" element={<AuthPage mode="signin" />} />
           <Route path="/signup" element={<AuthPage mode="signup" />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/auth/callback" element={<AuthPage mode="callback" />} />
           <Route
             path="/dashboard"

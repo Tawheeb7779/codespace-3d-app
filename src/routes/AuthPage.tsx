@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, Github, Loader2, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/Primitives';
-import { useAuthStore } from '@/stores/authStore';
-import { isSupabaseConfigured, supabaseConfigDetail } from '@/lib/supabase';
+import { authBackend, authErrorMessage, useAuthStore } from '@/stores/authStore';
+import { AuthLayout, FormMessage } from '@/components/auth/AuthLayout';
+import { cloudConfigDetail, isCloudConfigured } from '@/lib/cloud';
+import { rememberReturn, safePath, takeReturn } from '@/lib/auth/returnTo';
 import { useDocumentMeta } from '@/components/marketing/Page';
-import { Wordmark } from '@/components/ui/Wordmark';
 
 interface AuthPageProps {
   mode: 'signin' | 'signup' | 'callback';
@@ -52,34 +53,57 @@ const META: Record<AuthPageProps['mode'], { title: string; description: string; 
   },
 };
 
+/** Why the provider sent somebody back without a session. */
+const REFUSALS: Record<string, string> = {
+  access_denied: 'You did not finish signing in with that provider.',
+  account_not_linked:
+    'An account already uses that email address, and it has not been confirmed. Sign in the way you first did, or confirm the address from the email we sent.',
+  email_not_found: 'That provider did not share an email address, which an account needs.',
+  state_mismatch: 'That sign-in was started in another window, or took too long. Try again.',
+  please_restart_the_process: 'That sign-in was started in another window, or took too long. Try again.',
+  INVALID_TOKEN: 'That link has expired or was already used. Sign in to get a new one.',
+  TOKEN_EXPIRED: 'That link has expired or was already used. Sign in to get a new one.',
+};
+
+/** The provider's code picks one of our sentences. Its own text is never shown. */
+function refusal(search: string): string | null {
+  const code = new URLSearchParams(search).get('error');
+  return code ? (REFUSALS[code] ?? 'The provider refused the sign-in. Try again.') : null;
+}
+
 export default function AuthPage({ mode }: AuthPageProps) {
   const meta = META[mode];
   useDocumentMeta(meta.title, meta.description, meta.path);
   const navigate = useNavigate();
   const location = useLocation();
-  const { status, error, busy, signIn, signUp, signInWithOAuth, signInLocally, clearError } =
+  const { status, error, unconfirmed, busy, signIn, signUp, signInWithOAuth, signInLocally, clearError } =
     useAuthStore();
+  const cloud = isCloudConfigured();
+  const recovery = authBackend()?.recovery;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [localBusy, setLocalBusy] = useState(false);
+  const [resent, setResent] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const redirectTo = (location.state as { from?: string } | null)?.from ?? '/dashboard';
+  const from = safePath((location.state as { from?: string } | null)?.from);
+  const redirectTo = from ?? '/dashboard';
 
   useEffect(() => {
     clearError();
+    setResent(null);
   }, [mode, clearError]);
 
   useEffect(() => {
-    if (status === 'authenticated') navigate(redirectTo, { replace: true });
-  }, [status, navigate, redirectTo]);
+    if (status !== 'authenticated') return;
+    navigate(mode === 'callback' ? takeReturn() : redirectTo, { replace: true });
+  }, [status, mode, navigate, redirectTo]);
 
   if (mode === 'callback') {
-    if (status === 'authenticated') return <Navigate to="/dashboard" replace />;
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 bg-canvas">
-        {status === 'loading' ? (
+        {status !== 'anonymous' ? (
           <>
             <Loader2 className="h-5 w-5 animate-spin text-accent" />
             <p className="text-base text-ink-muted">Completing sign in…</p>
@@ -89,7 +113,9 @@ export default function AuthPage({ mode }: AuthPageProps) {
             <AlertCircle className="h-5 w-5 text-danger" />
             <p className="text-base text-ink">Sign in did not complete.</p>
             <p className="max-w-sm text-center text-sm text-ink-faint">
-              {error ?? 'The provider did not return a session. Try again from the sign-in page.'}
+              {refusal(location.search) ??
+                error ??
+                'The provider did not return a session. Try again from the sign-in page.'}
             </p>
             <Link to="/signin">
               <Button size="sm">Back to sign in</Button>
@@ -112,6 +138,23 @@ export default function AuthPage({ mode }: AuthPageProps) {
     }
   };
 
+  const onProvider = (provider: 'google' | 'github') => {
+    // The provider returns to a fixed address, so the destination waits here.
+    rememberReturn(redirectTo);
+    void signInWithOAuth(provider).catch(() => undefined);
+  };
+
+  const onResend = async () => {
+    if (!recovery || !unconfirmed) return;
+    setResent(null);
+    try {
+      await recovery.resendConfirmation(unconfirmed);
+      setResent({ ok: true, text: 'Sent. Open the newest email; earlier links may have expired.' });
+    } catch (caught) {
+      setResent({ ok: false, text: authErrorMessage(caught) });
+    }
+  };
+
   const onLocal = async () => {
     setLocalBusy(true);
     try {
@@ -125,50 +168,19 @@ export default function AuthPage({ mode }: AuthPageProps) {
   };
 
   return (
-    <div className="grid h-full grid-cols-1 overflow-y-auto bg-canvas lg:grid-cols-2">
-      {/* Brand rail */}
-      <aside className="relative hidden flex-col justify-between border-r border-line p-10 lg:flex">
-        <div aria-hidden className="pointer-events-none absolute inset-0 ta-ground-wide" />
-        <Link to="/" className="relative flex items-center gap-2">
-          <Wordmark />
-        </Link>
-        <div className="relative max-w-sm">
-          <h2 className="text-2xl font-semibold text-ink">
-            Your workspace, one tab away
-          </h2>
-          <p className="mt-3 text-md text-ink-muted">
-            Editor, terminal, bundler, version control and preview — all running client side, all
-            doing real work.
-          </p>
-        </div>
-        <p className="relative text-sm text-ink-faint">
-          {isSupabaseConfigured
-            ? 'Sessions are managed by Supabase Auth with PKCE.'
-            : 'No Supabase credentials found. Local Development Mode is available below.'}
-        </p>
-      </aside>
-
-      {/* Form */}
-      <main className="flex items-center justify-center px-4 py-12 sm:px-8">
-        <div className="w-full max-w-sm">
-          <Link to="/" className="mb-8 flex items-center gap-2 lg:hidden">
-            <Wordmark />
-          </Link>
-
-          <h1 className="text-xl font-semibold text-ink">
-            {isSignup ? 'Create your account' : 'Sign in to ElvoCode'}
-          </h1>
-          <p className="mt-1.5 text-base text-ink-muted">
-            {isSignup
-              ? 'Projects, settings and version history follow your account.'
-              : 'Pick up where you left off.'}
-          </p>
-
-          {!isSupabaseConfigured && (
+    <AuthLayout
+      title={isSignup ? 'Create your account' : 'Sign in to ElvoCode'}
+      lede={
+        isSignup
+          ? 'Projects, settings and version history follow your account.'
+          : 'Pick up where you left off.'
+      }
+    >
+          {!cloud && (
             <div className="mt-5 rounded-lg border border-caution/30 bg-caution/5 p-3">
               <Badge tone="caution">Local Development Mode</Badge>
               <p className="mt-2 text-sm text-ink-muted">
-                Supabase is not configured, so email and OAuth sign-in are unavailable. Continue
+                There is no shared backend here, so email and provider sign-in are unavailable. Continue
                 locally and your projects will be stored in this browser only.
               </p>
               {/*
@@ -176,7 +188,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
                 variable, a malformed URL and a rejected service-role key alike,
                 and an operator staring at a typo needs to know which.
               */}
-              <p className="mt-1.5 font-mono text-xs text-ink-faint">{supabaseConfigDetail}</p>
+              <p className="mt-1.5 font-mono text-xs text-ink-faint">{cloudConfigDetail()}</p>
               <Button
                 variant="primary"
                 size="sm"
@@ -198,7 +210,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
                 placeholder="Ada Lovelace"
-                disabled={!isSupabaseConfigured}
+                disabled={!cloud}
               />
             )}
             <Input
@@ -210,7 +222,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
               leading={<Mail className="h-3.5 w-3.5" />}
-              disabled={!isSupabaseConfigured}
+              disabled={!cloud}
             />
             <Input
               label="Password"
@@ -221,15 +233,35 @@ export default function AuthPage({ mode }: AuthPageProps) {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               hint={isSignup ? 'At least 8 characters.' : undefined}
-              disabled={!isSupabaseConfigured}
+              disabled={!cloud}
             />
 
-            {error && (
-              <div role="alert" className="flex gap-2 rounded border border-danger/40 bg-danger/5 p-2.5">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
-                <p className="text-sm text-ink">{error}</p>
-              </div>
+            {!isSignup && recovery && (
+              <p className="text-right text-sm">
+                <Link to="/forgot-password" className="text-accent hover:underline">
+                  Forgot your password?
+                </Link>
+              </p>
             )}
+
+            {error && (
+              <FormMessage tone="error">
+                {error}
+                {unconfirmed && recovery && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="font-medium text-accent hover:underline"
+                      onClick={() => void onResend()}
+                    >
+                      Send it again
+                    </button>
+                  </>
+                )}
+              </FormMessage>
+            )}
+            {resent && <FormMessage tone={resent.ok ? 'done' : 'error'}>{resent.text}</FormMessage>}
 
             <Button
               type="submit"
@@ -237,7 +269,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
               size="lg"
               block
               loading={busy}
-              disabled={!isSupabaseConfigured}
+              disabled={!cloud}
             >
               {isSignup ? 'Create account' : 'Sign in'}
             </Button>
@@ -253,24 +285,24 @@ export default function AuthPage({ mode }: AuthPageProps) {
             <Button
               size="lg"
               leading={<GoogleMark />}
-              disabled={!isSupabaseConfigured || busy}
-              onClick={() => void signInWithOAuth('google').catch(() => undefined)}
+              disabled={!cloud || busy}
+              onClick={() => onProvider('google')}
             >
               Continue with Google
             </Button>
             <Button
               size="lg"
               leading={<Github className="h-3.5 w-3.5" />}
-              disabled={!isSupabaseConfigured || busy}
-              onClick={() => void signInWithOAuth('github').catch(() => undefined)}
+              disabled={!cloud || busy}
+              onClick={() => onProvider('github')}
             >
               Continue with GitHub
             </Button>
           </div>
 
-          {!isSupabaseConfigured && (
+          {!cloud && (
             <p className="mt-3 text-sm text-ink-faint">
-              OAuth providers need Supabase. See the README for the two environment variables.
+              Provider sign-in needs a shared backend. See the README.
             </p>
           )}
 
@@ -278,13 +310,12 @@ export default function AuthPage({ mode }: AuthPageProps) {
             {isSignup ? 'Already have an account?' : 'New to ElvoCode?'}{' '}
             <Link
               to={isSignup ? '/signin' : '/signup'}
+              state={from ? { from } : undefined}
               className="font-medium text-accent hover:underline"
             >
               {isSignup ? 'Sign in' : 'Create one'}
             </Link>
           </p>
-        </div>
-      </main>
-    </div>
+    </AuthLayout>
   );
 }

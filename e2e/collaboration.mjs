@@ -261,7 +261,7 @@ try {
       throw new Error('the invite button is enabled without a backend that could deliver one');
     }
     const text = await sidebarText();
-    if (!/Supabase/.test(text)) throw new Error('the panel does not explain why inviting is off');
+    if (!/shared backend/.test(text)) throw new Error('the panel does not explain why inviting is off');
   });
 
   // ---------------------------------------------------------- AI workflows

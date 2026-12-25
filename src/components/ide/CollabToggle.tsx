@@ -2,7 +2,7 @@ import { Users, Wifi, WifiOff } from 'lucide-react';
 import { Switch } from '@/components/ui/Field';
 import { Spinner } from '@/components/ui/Primitives';
 import { useCollabStore } from '@/stores/collabStore';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isCloudConfigured, realtime } from '@/lib/cloud';
 import { cx } from '@/lib/utils';
 
 /**
@@ -18,12 +18,13 @@ import { cx } from '@/lib/utils';
 export function CollabToggle() {
   const { enabled, status, detail, peers, setEnabled } = useCollabStore();
 
-  if (!isSupabaseConfigured) {
+  if (!realtime()) {
     return (
       <p className="px-2.5 pb-2 text-sm text-ink-faint">
         <span>
-          Shared editing needs a Supabase project. In local development mode this workspace is
-          yours alone.
+          {isCloudConfigured()
+            ? 'Editing the same file together is not available right now. Your own edits still save, and everyone with access sees them when they open the project.'
+            : 'Shared editing needs a shared backend. In local development mode this workspace is yours alone.'}
         </span>
       </p>
     );

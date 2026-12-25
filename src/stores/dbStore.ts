@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase } from '@/lib/supabase';
+import { database } from '@/lib/cloud';
 import {
   EMPTY_RESULT_NOTE,
   explainDatabaseError,
@@ -62,8 +62,9 @@ export const useDbStore = create<DbState>()((set, get) => ({
     if (get().running) return;
     set({ error: null, unsupported: null, outcome: null });
 
-    if (!supabase) {
-      set({ error: 'No Supabase project is configured, so there is no database to query.' });
+    const db = database();
+    if (!db) {
+      set({ error: 'No shared backend is configured, so there is no database to query.' });
       return;
     }
 
@@ -79,7 +80,7 @@ export const useDbStore = create<DbState>()((set, get) => ({
     const started = performance.now();
 
     try {
-      let builder = supabase
+      let builder = db
         .from(parsed.query.table)
         .select(parsed.query.columns.join(','));
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { readAuthConfig } from './config';
-import { originalRequest } from './handler';
+import { readAuthConfig } from './config.js';
+import { originalRequest } from './handler.js';
 
 const env = {
   BETTER_AUTH_URL: 'https://www.elvocode.com/',
