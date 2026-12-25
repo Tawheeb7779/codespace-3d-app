@@ -43,6 +43,16 @@ run_suites() {
       grep -E 'NOTICE|ERROR' | sed 's/.*NOTICE:  //; s/.*ERROR:  /ERROR: /'
     [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
   done
+
+  # Scripted suites, for properties one session cannot express. Redemption is
+  # made single-use by `update … where accepted_at is null`, and that is only
+  # worth testing with two transactions inside the window at once.
+  for script in "$ROOT"/supabase/tests/*.sh; do
+    [[ -e "$script" ]] || continue
+    echo "==> $(basename "$script")"
+    DATABASE="$target" bash "$script" || status=1
+  done
+
   return "$status"
 }
 

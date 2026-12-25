@@ -33,10 +33,18 @@ create schema if not exists auth;
 create table if not exists auth.users (
   id                   uuid primary key default gen_random_uuid(),
   email                text,
+  -- Set when the account proved it holds the address. Invitation redemption
+  -- reads it, so the shim has to carry it or the suite would be testing a
+  -- schema the hosted database does not have.
+  email_confirmed_at   timestamptz,
   raw_user_meta_data   jsonb not null default '{}'::jsonb,
   raw_app_meta_data    jsonb not null default '{}'::jsonb,
   created_at           timestamptz not null default now()
 );
+
+-- Existing shim databases predate the column, and `create table if not
+-- exists` would leave them without it.
+alter table auth.users add column if not exists email_confirmed_at timestamptz;
 
 -- Supabase exposes the JWT payload through the `request.jwt.claims` setting.
 -- Reading it the same way keeps the policies identical in both environments.
@@ -67,4 +75,16 @@ as $$
 $$;
 
 grant usage on schema auth to anon, authenticated, service_role;
-grant select on auth.users to authenticated, service_role;
+
+-- Deliberately NOT `grant select on auth.users to authenticated`.
+--
+-- Supabase does not give the signed-in role that privilege, and a shim that
+-- does is looser than the thing it stands in for. Invitation redemption reads
+-- `auth.users`; with the grant in place the suite would pass whether or not
+-- the function were SECURITY DEFINER, so it would prove nothing about the
+-- mechanism that makes the read legal in production. Without it, the function
+-- works only because it runs as its owner — which is the claim being tested.
+--
+-- `service_role` keeps it: it is the key that is meant to see everything, and
+-- the suites use it nowhere, so it changes no result either way.
+grant select on auth.users to service_role;

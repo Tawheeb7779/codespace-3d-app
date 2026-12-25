@@ -94,11 +94,11 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000003', 'resolver@test.dev', '{"full_name":"Resolver"}'::jsonb)
 on conflict (id) do nothing;
 
-insert into public.profiles (id, email, display_name) values
-  ('aaaaaaaa-0000-0000-0000-000000000000', 'owner@test.dev',    'Owner'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'opener@test.dev',   'Opener'),
-  ('aaaaaaaa-0000-0000-0000-000000000002', 'replier@test.dev',  'Replier'),
-  ('aaaaaaaa-0000-0000-0000-000000000003', 'resolver@test.dev', 'Resolver')
+insert into public.profiles (id, username, display_name) values
+  ('aaaaaaaa-0000-0000-0000-000000000000', 'cd_owner',    'Owner'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'cd_opener',   'Opener'),
+  ('aaaaaaaa-0000-0000-0000-000000000002', 'cd_replier',  'Replier'),
+  ('aaaaaaaa-0000-0000-0000-000000000003', 'cd_resolver', 'Resolver')
 on conflict (id) do nothing;
 
 insert into public.projects (id, owner_id, name, description)

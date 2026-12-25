@@ -27,7 +27,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * on 2026-12-07, and confirmed independently by the project's owner. Note
  * what is absent.
  */
-const HOSTED_PROFILE_COLUMNS = ['id', 'display_name', 'avatar_url', 'created_at', 'updated_at'];
+// As read from the hosted database's information_schema: eight columns, no
+// `email`.
+const HOSTED_PROFILE_COLUMNS = [
+  'id',
+  'username',
+  'display_name',
+  'avatar_url',
+  'plan',
+  'role',
+  'created_at',
+  'updated_at',
+];
 
 vi.mock('@/lib/supabase', () => ({
   requireSupabase: () => client,

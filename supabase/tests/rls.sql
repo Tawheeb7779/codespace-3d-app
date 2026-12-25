@@ -54,24 +54,30 @@ $$;
 
 select pg_temp.act_as_admin();
 
-insert into auth.users (id, email, raw_user_meta_data)
+-- Confirmed, because a session cannot exist without confirmation on this
+-- project and redemption now requires it.
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
 values
-  ('11111111-1111-1111-1111-111111111111', 'owner@test.dev',    '{"full_name":"Owner"}'::jsonb),
-  ('22222222-2222-2222-2222-222222222222', 'editor@test.dev',   '{"full_name":"Editor"}'::jsonb),
-  ('33333333-3333-3333-3333-333333333333', 'viewer@test.dev',   '{"full_name":"Viewer"}'::jsonb),
-  ('44444444-4444-4444-4444-444444444444', 'outsider@test.dev', '{"full_name":"Outsider"}'::jsonb),
-  ('55555555-5555-5555-5555-555555555555', 'admin@test.dev',    '{"full_name":"Admin"}'::jsonb)
+  ('11111111-1111-1111-1111-111111111111', 'owner@test.dev',    now(), '{"full_name":"Owner"}'::jsonb),
+  ('22222222-2222-2222-2222-222222222222', 'editor@test.dev',   now(), '{"full_name":"Editor"}'::jsonb),
+  ('33333333-3333-3333-3333-333333333333', 'viewer@test.dev',   now(), '{"full_name":"Viewer"}'::jsonb),
+  ('44444444-4444-4444-4444-444444444444', 'outsider@test.dev', now(), '{"full_name":"Outsider"}'::jsonb),
+  ('55555555-5555-5555-5555-555555555555', 'admin@test.dev',    now(), '{"full_name":"Admin"}'::jsonb)
 on conflict (id) do nothing;
 
 -- The auth trigger mirrors these into profiles; insert directly in case the
 -- trigger is not installed on this database.
-insert into public.profiles (id, email, display_name)
+-- No address: 0012 removed the column, because collaborators can read each
+-- other's profile rows and an address there would be visible to all of them.
+-- The addresses live in auth.users above, which is where identity is read.
+-- `username` is NOT NULL and unique, as on the hosted database.
+insert into public.profiles (id, username, display_name)
 values
-  ('11111111-1111-1111-1111-111111111111', 'owner@test.dev', 'Owner'),
-  ('22222222-2222-2222-2222-222222222222', 'editor@test.dev', 'Editor'),
-  ('33333333-3333-3333-3333-333333333333', 'viewer@test.dev', 'Viewer'),
-  ('44444444-4444-4444-4444-444444444444', 'outsider@test.dev', 'Outsider'),
-  ('55555555-5555-5555-5555-555555555555', 'admin@test.dev', 'Admin')
+  ('11111111-1111-1111-1111-111111111111', 'fx_owner',    'Owner'),
+  ('22222222-2222-2222-2222-222222222222', 'fx_editor',   'Editor'),
+  ('33333333-3333-3333-3333-333333333333', 'fx_viewer',   'Viewer'),
+  ('44444444-4444-4444-4444-444444444444', 'fx_outsider', 'Outsider'),
+  ('55555555-5555-5555-5555-555555555555', 'fx_admin',    'Admin')
 on conflict (id) do nothing;
 
 insert into public.projects (id, owner_id, name, description)
@@ -1202,10 +1208,11 @@ begin
 end $$;
 
 -- The addressed account redeems it, and becomes a member with the stated role.
-select pg_temp.act_as_admin();
-update public.profiles set email = 'outsider@test.dev'
- where id = '44444444-4444-4444-4444-444444444444';
-
+--
+-- Nothing is written to `profiles` to make this work any more. The address
+-- comes from `auth.users`, where the fixture above already put it, which is
+-- the whole point of the change: identity is read from the record that can
+-- vouch for it rather than from a mirror anybody could edit.
 select pg_temp.act_as('44444444-4444-4444-4444-444444444444');
 select pg_temp.assert(
   public.accept_project_invitation(repeat('a', 64)) = 'prj_invite',
@@ -1562,8 +1569,9 @@ begin
     values (orphan, 'orphan@example.test', '{"full_name":""}');
   alter table auth.users enable trigger on_auth_user_created;
 
-  insert into public.profiles (id, email, display_name)
-  select u.id, coalesce(u.email, ''),
+  insert into public.profiles (id, username, display_name)
+  select u.id,
+         'user_' || replace(u.id::text, '-', ''),
          left(coalesce(nullif(btrim(coalesce(u.raw_user_meta_data ->> 'full_name', '')), ''),
                        nullif(btrim(split_part(coalesce(u.email, ''), '@', 1)), ''),
                        'Developer'), 80)

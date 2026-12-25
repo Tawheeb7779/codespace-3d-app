@@ -178,10 +178,25 @@ describe('the page is reachable and findable', () => {
   });
 });
 
-/** Count a pattern across every migration, in one place. */
+/**
+ * Count a pattern across every migration, ignoring what the migrations say
+ * about themselves.
+ *
+ * These files explain their own reasoning at length, and one of them quotes a
+ * `create policy` statement in a comment to argue against a change. Counting
+ * that as a policy made the page's figure look wrong when it was right, so
+ * comments come out before anything is counted.
+ */
 function countAcrossMigrations(pattern: RegExp): number {
+  const withoutComments = (sql: string) =>
+    sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*--.*$/gm, '');
+
   return readdirSync('supabase/migrations')
     .filter((name) => name.endsWith('.sql'))
-    .map((name) => [...readFileSync(`supabase/migrations/${name}`, 'utf8').matchAll(pattern)].length)
+    .map(
+      (name) =>
+        [...withoutComments(readFileSync(`supabase/migrations/${name}`, 'utf8')).matchAll(pattern)]
+          .length,
+    )
     .reduce((sum, n) => sum + n, 0);
 }

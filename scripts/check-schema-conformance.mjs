@@ -30,7 +30,13 @@ const url = process.env.DATABASE_URL;
  * and the Edge Functions under `supabase/functions/`.
  */
 const EXPECTED = {
-  profiles: ['id', 'email', 'display_name'],
+  // Not `email`: the hosted `profiles` never had it, and 0012 removes it here
+  // because collaborators can read each other's profile rows. `username` and
+  // `avatar_url` are written by the signup trigger rather than read by the
+  // client, and a profile cannot be created without `username`.
+  // `scripts/schema-conformance.test.ts` checks this list against the columns
+  // read from the hosted database.
+  profiles: ['id', 'username', 'display_name', 'avatar_url'],
   projects: [
     'id',
     'owner_id',
@@ -149,12 +155,25 @@ try {
   }
   pass(`${migrations.length} migrations applied in order: ${migrations.join(', ')}`);
 
-  // Applying twice proves the migrations are idempotent, which is what makes
-  // re-running them against an existing project safe.
-  for (const migration of migrations) {
-    psqlFile(target, join(ROOT, 'supabase/migrations', migration));
-  }
-  pass('migrations are idempotent — a second run is a no-op');
+  // The newest migration must be safe to run twice: it is the one that will be
+  // applied by hand, and a retry after a dropped connection must not fail.
+  //
+  // The whole chain is no longer replayed. After 0012 drops `profiles.email`,
+  // re-running 0010 — which writes that column — fails, by decision: applied
+  // migrations are not re-run, and redesigning history so they could be was
+  // ruled out. Claiming chain idempotency here would be claiming something
+  // false.
+  const newest = migrations[migrations.length - 1];
+  psqlFile(target, join(ROOT, 'supabase/migrations', newest));
+  pass(`${newest} is idempotent — a second run is a no-op`);
+
+  const leftoverEmail = psql(
+    target,
+    `select count(*) from information_schema.columns
+      where table_schema = 'public' and table_name = 'profiles' and column_name = 'email'`,
+  );
+  if (leftoverEmail !== '0') fail('public.profiles still has an email column');
+  else pass('public.profiles holds no address');
 
   for (const [table, columns] of Object.entries(EXPECTED)) {
     const actual = new Set(
