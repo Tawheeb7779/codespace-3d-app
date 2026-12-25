@@ -25,14 +25,14 @@ select jsonb_pretty(jsonb_build_object(
          where a.attrelid = rel.oid and a.attnum > 0 and not a.attisdropped),
       'constraints', (select jsonb_object_agg(conname, pg_get_constraintdef(oid)) from pg_constraint where conrelid = rel.oid and contype <> 'n'),
       'indexes', (select jsonb_agg(pg_get_indexdef(indexrelid) order by indexrelid) from pg_index where indrelid = rel.oid),
-      'triggers', (select jsonb_agg(pg_get_triggerdef(oid) || ' [' || tgenabled || ']' order by tgname) from pg_trigger where tgrelid = rel.oid and not tgisinternal),
+      'triggers', (select jsonb_agg(pg_get_triggerdef(oid) || ' [' || tgenabled::text || ']' order by tgname) from pg_trigger where tgrelid = rel.oid and not tgisinternal),
       'policies', (select jsonb_agg(jsonb_build_object('name', polname, 'for', polcmd, 'permissive', polpermissive, 'to', polroles::regrole[]::text,
           'using', pg_get_expr(polqual, polrelid), 'check', pg_get_expr(polwithcheck, polrelid)) order by polname) from pg_policy where polrelid = rel.oid)
     )) from rel),
   'functions', (select jsonb_agg(jsonb_build_object('owner', p.proowner::regrole, 'grants', p.proacl::text, 'definition', pg_get_functiondef(p.oid)) order by p.proname)
       from pg_proc p join ours o on o.oid = p.pronamespace
      where p.prokind in ('f', 'p') and not exists (select 1 from pg_depend where objid = p.oid and classid = 'pg_proc'::regclass and deptype = 'e')),
-  'default_privileges', (select jsonb_agg(concat_ws(' ', defaclrole::regrole, defaclobjtype, defaclacl::text)) from pg_default_acl a join ours o on o.oid = a.defaclnamespace),
+  'default_privileges', (select jsonb_agg(concat_ws(' ', defaclrole::regrole::text, defaclobjtype::text, defaclacl::text)) from pg_default_acl a join ours o on o.oid = a.defaclnamespace),
   'live_tables', (select jsonb_agg(schemaname || '.' || tablename) from pg_publication_tables where pubname = 'supabase_realtime'),
   'account_columns', (select jsonb_object_agg(table_name, cols) from (
       select table_name, jsonb_agg(column_name || ' ' || data_type order by ordinal_position) as cols
